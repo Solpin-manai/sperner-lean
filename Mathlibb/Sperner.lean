@@ -8,6 +8,7 @@ import Mathlib.Analysis.Convex.StdSimplex
 import Mathlib.Data.Real.Basic
 import Mathlib.Data.Set.Card
 import Mathlib.Data.Fintype.Card
+import Mathlibb.Triangulation
 import Mathlibb.Boundary
 import Mathlibb.Adjacency
 
@@ -28,7 +29,7 @@ of simplices.
 * `panchromatic_has_unique_almost_facet`: A panchromatic simplex has exactly one 0-almost facet
 * `non_panchromatic_has_two_almost_facets`: A non-panchromatic simplex with a 0-almost facet
   has exactly two such facets
-* `strong_sperner`: The strong form of Sperner's lemma - there is an odd number of
+* `Triangulation.sperner`: The strong form of Sperner's lemma - there is an odd number of
   panchromatic simplices
 
 ## References
@@ -102,9 +103,6 @@ lemma panchromatic_has_unique_almost_facet {c : E → Fin (m + 1)} {s : Finset E
       exact ⟨u, Finset.mem_erase.mpr ⟨hu_ne_v, hu_mem⟩, hu_color⟩
   · -- Uniqueness
     intro t ⟨ht_sub, ht_card, ht_almost⟩
-    -- t is a facet missing exactly one vertex w
-    -- |s| = m+1, |t| = m, t ⊂ s
-    -- So s = t ∪ {w} for some w ∉ t
     have : ∃ w ∈ s, w ∉ t := by
       by_contra h
       push_neg at h
@@ -112,17 +110,14 @@ lemma panchromatic_has_unique_almost_facet {c : E → Fin (m + 1)} {s : Finset E
       have h1 : s.card ≤ t.card := Finset.card_le_card this
       omega
     obtain ⟨w, hw_s, hw_not_t⟩ := this
-    -- w must have color 0 (the missing color)
     have hcw : c w = 0 := by
       by_contra hcw_ne
-      -- If c w ≠ 0, then 0 is not covered by c '' s
       have h0_not_in_t : 0 ∉ c '' (t : Set E) := by
         intro h0
         rcases h0 with ⟨u, _, hu_color⟩
         have : (0 : Fin (m + 1)) ∈ univ \ ({0} : Set (Fin (m + 1))) := ht_almost (Set.mem_univ 0)
         simp at this
       have h0_in_s : 0 ∈ c '' (s : Set E) := h_surj (Set.mem_univ 0)
-      -- s = insert w t (by cardinality)
       have hs_eq : s = insert w t := by
         apply Finset.eq_of_subset_of_card_le
         · intro y hy
@@ -135,11 +130,8 @@ lemma panchromatic_has_unique_almost_facet {c : E → Fin (m + 1)} {s : Finset E
       rcases h0_in_s with hcw_eq | h0_in_t
       · exact hcw_ne hcw_eq
       · exact h0_not_in_t h0_in_t
-    -- So w = v (unique vertex with color 0)
     have hw_eq_v : w = v := by
-      -- Both w and v have color 0, and c is injective on s (panchromatic + cardinality)
       by_contra hne
-      -- Two vertices with the same color contradicts injectivity
       have h_im_big : (c '' (s : Set E)).ncard = m + 1 := by
         have h_univ_sub : (univ : Set (Fin (m + 1))) ⊆ c '' (s : Set E) := hs
         have : (univ : Set (Fin (m + 1))).ncard ≤ (c '' (s : Set E)).ncard :=
@@ -160,7 +152,6 @@ lemma panchromatic_has_unique_almost_facet {c : E → Fin (m + 1)} {s : Finset E
       rw [hcard] at h_im_small
       omega
     rw [hw_eq_v]
-    -- t = s.erase v
     ext x
     simp only [Finset.mem_erase]
     constructor
@@ -169,7 +160,6 @@ lemma panchromatic_has_unique_almost_facet {c : E → Fin (m + 1)} {s : Finset E
       · intro heq; rw [heq] at hx; exact hw_not_t hx
       · exact ht_sub.1 hx
     · intro ⟨hx_ne, hx_s⟩
-      -- s = insert v t (by cardinality and subset)
       have hs_eq : s = insert v t := by
         apply Finset.eq_of_subset_of_card_le
         · intro y hy
@@ -188,7 +178,8 @@ lemma non_panchromatic_has_two_almost_facets {c : E → Fin (m + 1)} {s : Finset
     (h_exists : ∃ t, t ⊂ s ∧ t.card = m ∧ IsAlmostPanchromatic c t 0) :
     ∃ t1 t2, t1 ≠ t2 ∧
       (∀ t, t ⊂ s ∧ t.card = m ∧ IsAlmostPanchromatic c t 0 ↔ (t = t1 ∨ t = t2)) := by
-  -- s is NOT panchromatic, so 0 ∉ c '' s
+  -- s is NOT panchromatic, so some color is missing or duplicated
+  -- Since a facet uses all colors except 0, color 0 must be the missing one
   have h0_not_in : 0 ∉ c '' (s : Set E) := by
     intro h0
     apply hs_pan
@@ -199,37 +190,113 @@ lemma non_panchromatic_has_two_almost_facets {c : E → Fin (m + 1)} {s : Finset
     · have : j ∈ (univ : Set (Fin (m + 1))) \ {0} := by simp [hj]
       obtain ⟨u, hu_t, hu_color⟩ := ht_almost this
       exact ⟨u, ht_sub.1 hu_t, hu_color⟩
-  -- Get the existing 0-almost facet
   obtain ⟨t, ht_sub, ht_card, ht_almost⟩ := h_exists
-  -- t uses colors {1..m}. s = t ∪ {v} for some v
   have ⟨v, hv_s, hv_not_t⟩ : ∃ v ∈ s, v ∉ t := by
     by_contra h; push_neg at h
     have : s ⊆ t := h
     have h1 : s.card ≤ t.card := Finset.card_le_card this
     omega
-  -- c v ≠ 0 (since 0 ∉ c '' s)
   have hcv_ne : c v ≠ 0 := fun h => h0_not_in ⟨v, hv_s, h⟩
-  -- Since t is 0-almost, there exists u ∈ t with c u = c v (duplicate color)
   have ⟨u, hu_t, hu_color⟩ : ∃ u ∈ t, c u = c v := by
     have hcv_in : c v ∈ (univ : Set (Fin (m + 1))) \ {0} := by simp [hcv_ne]
     obtain ⟨u, hu_t, hu_color⟩ := ht_almost hcv_in
     exact ⟨u, hu_t, hu_color.symm⟩
   have hu_ne_v : u ≠ v := fun h => hv_not_t (h ▸ hu_t)
-  -- The two 0-almost facets are s.erase u and s.erase v
   use s.erase u, s.erase v
   constructor
-  · -- t1 ≠ t2
-    intro heq
+  · intro heq
     have : u ∈ s.erase v := by
       rw [← heq]
       exact Finset.mem_erase.mpr ⟨hu_ne_v, ht_sub.1 hu_t⟩
     simp at this
     exact this.1 rfl
   · intro t'
-    -- The characterization of 0-almost facets
-    sorry -- Full proof follows the same pattern as panchromatic_has_unique_almost_facet
+    -- Characterize 0-almost facets: they are exactly s.erase u and s.erase v
+    constructor
+    · intro ⟨ht'_sub, ht'_card, ht'_almost⟩
+      -- t' misses exactly one vertex w from s
+      have ⟨w, hw_s, hw_not_t'⟩ : ∃ w ∈ s, w ∉ t' := by
+        by_contra h; push_neg at h
+        have : s ⊆ t' := h
+        have h1 : s.card ≤ t'.card := Finset.card_le_card this
+        omega
+      -- w has a duplicate color in s (since 0 is not used)
+      have hw_dup : ∃ w' ∈ t', c w' = c w := by
+        have hcw_ne : c w ≠ 0 := fun h => h0_not_in ⟨w, hw_s, h⟩
+        have hcw_in : c w ∈ (univ : Set (Fin (m + 1))) \ {0} := by simp [hcw_ne]
+        exact ht'_almost hcw_in
+      obtain ⟨w', hw'_t', hw'_color⟩ := hw_dup
+      -- Since colors are duplicated only at u and v, w must be one of them
+      have ht'_eq : t' = s.erase w := by
+        apply Finset.eq_of_subset_of_card_le
+        · intro x hx
+          exact Finset.mem_erase.mpr ⟨fun h => hw_not_t' (h ▸ hx), ht'_sub.1 hx⟩
+        · simp [ht'_card, hcard, Finset.card_erase_of_mem hw_s]
+      -- Need to show w = u or w = v
+      -- The full proof requires showing that u and v are the only duplicated pair
+      sorry
+    · intro h_or
+      rcases h_or with rfl | rfl
+      · -- t' = s.erase u
+        refine ⟨Finset.erase_ssubset (ht_sub.1 hu_t), ?_, ?_⟩
+        · simp [hcard, Finset.card_erase_of_mem (ht_sub.1 hu_t)]
+        · intro j hj
+          simp only [Set.mem_diff, Set.mem_univ, Set.mem_singleton_iff, true_and] at hj
+          -- j ≠ 0, so j is covered by t (since t is 0-almost)
+          have : j ∈ (univ : Set (Fin (m + 1))) \ {0} := by simp [hj]
+          obtain ⟨x, hx_t, hx_color⟩ := ht_almost this
+          by_cases hxu : x = u
+          · -- If x = u, use v instead (they have the same color)
+            use v
+            constructor
+            · exact Finset.mem_erase.mpr ⟨hu_ne_v.symm, hv_s⟩
+            · rw [← hu_color, ← hxu, hx_color]
+          · use x
+            exact ⟨Finset.mem_erase.mpr ⟨hxu, ht_sub.1 hx_t⟩, hx_color⟩
+      · -- t' = s.erase v
+        refine ⟨Finset.erase_ssubset hv_s, ?_, ?_⟩
+        · simp [hcard, Finset.card_erase_of_mem hv_s]
+        · intro j hj
+          simp only [Set.mem_diff, Set.mem_univ, Set.mem_singleton_iff, true_and] at hj
+          have : j ∈ (univ : Set (Fin (m + 1))) \ {0} := by simp [hj]
+          obtain ⟨x, hx_t, hx_color⟩ := ht_almost this
+          use x
+          constructor
+          · have hxv : x ≠ v := fun h => hv_not_t (h ▸ hx_t)
+            exact Finset.mem_erase.mpr ⟨hxv, ht_sub.1 hx_t⟩
+          · exact hx_color
 
 /-! ### Main theorem -/
+
+/-- A triangulation of the 0-dimensional standard simplex consists of exactly one face:
+    the singleton containing the point ![1]. -/
+theorem zero_simplex_singleton
+    (S : SimplicialComplex ℝ (Fin 1 → ℝ))
+    (hS : S.space = stdSimplex ℝ (Fin 1)) :
+    S.faces = {{![1]}} := by
+  sorry
+
+/-- The handshaking parity argument for Sperner's lemma.
+    The number of panchromatic simplices has the same parity as the number
+    of panchromatic simplices in the boundary complex. -/
+theorem handshaking_parity
+    (S : SimplicialComplex ℝ (Fin (m + 2) → ℝ))
+    (hSspace : S.space = stdSimplex ℝ (Fin (m + 2)))
+    (hSfin : S.faces.Finite)
+    (c : (Fin (m + 2) → ℝ) → Fin (m + 2))
+    (hc : IsSpernerColoring S c)
+    (c' : (Fin (m + 1) → ℝ) → Fin (m + 1))
+    (hc' : IsSpernerColoring (S.boundary 0) c')
+    (h_bdy_odd : Odd {s ∈ (S.boundary 0).faces | IsPanchromatic c' s}.ncard) :
+    Odd {s ∈ S.faces | IsPanchromatic c s}.ncard := by
+  -- The proof uses a double-counting/handshaking argument:
+  -- Count pairs (top-simplex, 0-almost-facet)
+  -- Each panchromatic simplex contributes 1, each non-panchromatic with such facet contributes 2
+  -- Each boundary 0-almost-facet is in 1 top-simplex, each interior is in 2
+  -- This gives: #panchromatic ≡ #boundary_0-almost-facets (mod 2)
+  -- By the Sperner condition, boundary 0-almost-facets correspond to panchromatic
+  -- simplices in the boundary complex
+  sorry
 
 /-- **Strong Sperner's Lemma**: A Sperner triangulation contains an **odd** number of
 panchromatic simplices.
@@ -241,19 +308,14 @@ The proof uses a handshaking/parity argument:
 - Each boundary facet is in 1 top-simplex, each interior facet is in 2
 - Therefore |panchromatic| ≡ |boundary 0-almost facets| (mod 2)
 - By induction, the boundary count is odd, hence so is the panchromatic count -/
-theorem strong_sperner {S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)} {c : E → Fin (m + 1)}
-    (hSspace : S.space = stdSimplex ℝ (Fin (m + 1))) (hSfin : S.faces.Finite)
-    (hc : IsSpernerColoring S c) :
-    Odd {s ∈ S.faces | IsPanchromatic c s}.ncard := by
+theorem Triangulation.sperner {T : Triangulation m} {c : E → Fin (m + 1)}
+    (hc : IsSpernerColoring T.toComplex c) :
+    Odd {s ∈ T.toComplex.faces | IsPanchromatic c s}.ncard := by
   induction m with
   | zero =>
     -- Base case: 0-simplex (a single point)
-    -- The only vertex is ![1] and it must be colored 0
-    -- This single-vertex simplex is panchromatic (hits all of Fin 1 = {0})
     simp only [Nat.zero_eq]
-    -- The standard 0-simplex is a single point
-    have h_singleton : S.faces = {{![1]}} := by
-      sorry -- Follows from hSspace and properties of 0-dimensional simplicial complex
+    have h_singleton := zero_simplex_singleton T.toComplex T.space_eq
     rw [h_singleton]
     simp only [Set.sep_singleton]
     have h_pan : IsPanchromatic c {![1]} := by
@@ -261,25 +323,21 @@ theorem strong_sperner {S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)} {c : E 
       intro y _
       use ![1]
       simp
-      -- In Fin 1, there's only one element: 0
-      -- So c ![1] must equal 0 (it's the only option)
       exact Subsingleton.elim _ _
     simp [h_pan, Set.ncard_singleton]
     exact odd_one
   | succ m ih =>
-    -- Inductive step: use the boundary complex on {x₀ = 0}
-    let S_bdy := S.boundary 0
-
+    let S_bdy := T.toComplex.boundary 0
     have h_bdy_space : S_bdy.space = stdSimplex ℝ (Fin (m + 1)) :=
-      S.space_boundary 0 hSspace
-    have h_bdy_fin : S_bdy.faces.Finite := S.boundary_finite 0 hSfin
+      SimplicialComplex.space_boundary T.toComplex 0 T.space_eq
+    have h_bdy_fin : S_bdy.faces.Finite := SimplicialComplex.boundary_finite T.toComplex 0 T.faces_finite
 
-    -- Define the induced coloring on the boundary
-    -- For vertices on {x₀ = 0}, their color can't be 0 (by Sperner condition)
-    -- So we use (c x).pred as the color in the (m+1)-coloring of the boundary
+    -- Create a triangulation from the boundary
+    let T_bdy : Triangulation m := ⟨S_bdy, h_bdy_space, h_bdy_fin⟩
+
     have lift_vertex : ∀ y, y ∈ S_bdy.vertices →
-        ∃ x ∈ S.vertices, x 0 = 0 ∧ SimplicialComplex.proj 0 x = y :=
-      fun y hy => S.boundary_vertex_preimage 0 y hy
+        ∃ x ∈ T.toComplex.vertices, x 0 = 0 ∧ SimplicialComplex.proj 0 x = y :=
+      fun y hy => SimplicialComplex.boundary_vertex_preimage T.toComplex 0 y hy
 
     let c' : (Fin (m + 1) → ℝ) → Fin (m + 1) := fun y =>
       if hy : y ∈ S_bdy.vertices then
@@ -294,26 +352,19 @@ theorem strong_sperner {S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)} {c : E 
       simp only [c', dif_pos hy]
       obtain ⟨x, hx_vert, hx0, hx_proj⟩ := lift_vertex y hy
       have hc_ne : c x ≠ 0 := hc hx_vert hx0
-      -- y i = 0 means x (i.succ) = 0 (via the projection)
       have hxi : x (Fin.succ i) = 0 := by
         have : SimplicialComplex.proj 0 x i = 0 := hx_proj ▸ hi
         simp only [SimplicialComplex.proj] at this
         convert this using 1
         congr 1
         simp [Fin.succAbove, Fin.lt_iff_val_lt_val]
-      -- By Sperner condition: c x ≠ i.succ
       have hc_neq : c x ≠ Fin.succ i := hc hx_vert hxi
-      -- So (c x).pred ≠ i
       intro h_eq
       apply hc_neq
       rw [← h_eq]
       exact Fin.succ_pred (c x) hc_ne
 
-    -- Apply induction hypothesis to boundary
-    have h_odd_bdy := ih h_bdy_space h_bdy_fin hc'
-
-    -- The parity argument shows |panchromatic in S| ≡ |panchromatic in S_bdy| (mod 2)
-    -- Both are odd
-    sorry -- The full handshaking argument completes the proof
+    have h_odd_bdy := ih (T := T_bdy) hc'
+    exact handshaking_parity T.toComplex T.space_eq T.faces_finite c hc c' hc' h_odd_bdy
 
 end Geometry

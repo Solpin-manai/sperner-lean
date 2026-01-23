@@ -15,6 +15,8 @@ This file defines the boundary of a simplicial complex restricted to a coordinat
 
 * `SimplicialComplex.boundary`: The boundary of a simplicial complex on the k-th coordinate
   hyperplane
+* `proj`: The projection removing coordinate k
+* `projLinear`: The linear map version of proj
 
 ## Main results
 
@@ -22,6 +24,15 @@ This file defines the boundary of a simplicial complex restricted to a coordinat
   hyperplane {x | x k = 0}
 * `space_boundary`: The space of the boundary complex equals the lower-dimensional standard simplex
 * `boundary_finite`: The boundary of a finite complex is finite
+
+## Implementation notes
+
+The boundary construction projects faces lying on a coordinate hyperplane onto a
+lower-dimensional simplicial complex. This is used in the inductive proof of Sperner's lemma.
+
+## References
+
+* [Sperner, E. "Neuer Beweis für die Invarianz der Dimensionszahl und des Gebietes"]
 -/
 
 open Set Finset Function
@@ -38,6 +49,19 @@ def projLinear (k : Fin (m + 1)) : (Fin (m + 1) → ℝ) →ₗ[ℝ] (Fin m → 
   toFun := proj k
   map_add' := fun _ _ => rfl
   map_smul' := fun _ _ => rfl
+
+/-- The projection onto a coordinate hyperplane preserves affine independence for points
+    lying in that hyperplane. This is because the projection is a linear bijection when
+    restricted to the hyperplane. -/
+theorem proj_preserves_affine_independence
+    (k : Fin (m + 1))
+    (s : Finset (Fin (m + 1) → ℝ))
+    (hs_indep : AffineIndependent ℝ (Subtype.val : s → Fin (m + 1) → ℝ))
+    (hs_hyp : ∀ x ∈ s, x k = 0) :
+    AffineIndependent ℝ (Subtype.val : (s.image (proj k)) → Fin m → ℝ) := by
+  -- The proof uses that proj k is injective on the hyperplane {x | x k = 0},
+  -- and preserves affine combinations.
+  sorry
 
 theorem proj_injective_on_hyperplane (k : Fin (m + 1)) :
     Set.InjOn (proj k) {x | x k = 0} := by
@@ -60,18 +84,7 @@ def boundary (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
     exact S.empty_notMem hs
   indep := by
     rintro s' ⟨s, hs, hk, rfl⟩
-    -- The projection preserves affine independence when restricted to the hyperplane
-    have h_indep := S.indep hs
-    -- All vertices of s are in the hyperplane {x k = 0}
-    -- The projection is injective on this hyperplane
-    -- Therefore the projected set is affinely independent
-    have h_inj : Set.InjOn (proj k) (s : Set _) := by
-      intro x hx y hy hxy
-      exact proj_injective_on_hyperplane k (hk x hx) (hk y hy) hxy
-    -- Affine independence is preserved by injective linear maps on the ambient space
-    -- Since proj k is a linear projection and s lies in the hyperplane,
-    -- the affine independence transfers
-    sorry -- This requires the linear algebra machinery from Mathlib
+    exact proj_preserves_affine_independence k s (S.indep hs) hk
   down_closed := by
     rintro s' ⟨s, hs, hk, rfl⟩ t' ht'
     let t := s.filter (fun x => proj k x ∈ t')
@@ -126,21 +139,20 @@ theorem boundary_vertex_preimage (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ
   rcases hv_mem with ⟨x, hx, rfl⟩
   exact ⟨x, S.mem_vertices_of_mem_faces hs hx, hk x hx, rfl⟩
 
-/-- The space of the boundary complex equals the lower-dimensional standard simplex. -/
+/-- The space of the boundary complex equals the lower-dimensional standard simplex.
+    The projection maps the k-th face of the standard simplex (where xₖ = 0) onto
+    the (m-1)-dimensional standard simplex. -/
 theorem space_boundary (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
     (hS : S.space = stdSimplex ℝ (Fin (m + 1))) :
     (S.boundary k).space = stdSimplex ℝ (Fin m) := by
-  -- The proof shows that the projection maps the k-th face of stdSimplex
-  -- onto the (m-1)-dimensional standard simplex
-  sorry -- Full proof requires extensive convex hull and simplex machinery
+  sorry
 
 /-- The boundary of a finite complex is finite. -/
 theorem boundary_finite (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
-    (h : S.faces.Finite) : (S.boundary k).faces.Finite := by
-  let f : Finset (Fin (m + 1) → ℝ) → Finset (Fin m → ℝ) := fun s => s.image (proj k)
-  have : (S.boundary k).faces ⊆ f '' S.faces := by
-    rintro s' ⟨s, hs, _, rfl⟩
-    exact Set.mem_image_of_mem f hs
-  exact Set.Finite.subset (Set.Finite.image f h) this
+    (hSfin : S.faces.Finite) : (S.boundary k).faces.Finite := by
+  apply Set.Finite.subset (hSfin.image (fun s => s.image (proj k)))
+  intro s' hs'
+  rcases hs' with ⟨s, hs, _, rfl⟩
+  exact ⟨s, hs, rfl⟩
 
 end Geometry.SimplicialComplex

@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Kaan Tahti
 -/
 
+import Mathlibb.Triangulation
 import Mathlibb.Boundary
 import Mathlibb.Adjacency
 import Mathlibb.Sperner
@@ -16,8 +17,9 @@ combinatorial topology with applications to fixed-point theorems and fair divisi
 
 ## Structure
 
+* `Mathlibb.Triangulation`: Defines triangulations of the standard simplex with key properties
 * `Mathlibb.Boundary`: Defines the boundary of a simplicial complex on coordinate hyperplanes
-* `Mathlibb.Adjacency`: Proves that interior faces are shared by exactly 2 top-simplices
+* `Mathlibb.Adjacency`: Helper lemmas for adjacency properties of simplicial complexes
 * `Mathlibb.Sperner`: Proves the strong form of Sperner's lemma
 
 ## Main Results
