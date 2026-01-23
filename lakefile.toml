@@ -1,0 +1,12 @@
+name = "mathlibb"
+version = "0.1.0"
+defaultTargets = ["Mathlibb"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "master"
+
+[[lean_lib]]
+name = "Mathlibb"
+globs = ["Mathlibb.Adjacency", "Mathlibb.Boundary", "Mathlibb.Sperner"]
