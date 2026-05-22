@@ -262,7 +262,23 @@ theorem boundary_vertex_preimage (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ
 
 /-- The space of the boundary complex equals the lower-dimensional standard simplex.
     The projection maps the k-th face of the standard simplex (where xₖ = 0) onto
-    the (m-1)-dimensional standard simplex. -/
+    the (m-1)-dimensional standard simplex.
+
+    Status note (from rigor pass): this theorem as currently stated may be too weak.
+    The forward inclusion `(S.boundary k).space ⊆ stdSimplex ℝ (Fin m)` follows from
+    `S.space = stdSimplex (Fin (m+1))` alone (it's a consequence of convex-hull and
+    coordinate manipulation, similar to the `inter_subset_convexHull` proof above).
+    The reverse inclusion `stdSimplex ℝ (Fin m) ⊆ (S.boundary k).space` appears to
+    require the additional hypothesis that `S` triangulates the standard simplex
+    (i.e., a `Triangulation` structure, not just any `SimplicialComplex` with the
+    right space): given `v ∈ stdSimplex (Fin m)`, the lift `v_lift` with `(v_lift) k = 0`
+    lives in `S.space`, but the face containing it need not lie on the hyperplane
+    unless the complex is actually triangulating the simplex.
+
+    Suggested next step: either add a `Triangulation` hypothesis (the user's
+    `Mathlibb/Triangulation.lean` already declares such a structure), or split this
+    theorem into two — the unconditional ⊆ direction and the triangulation-conditional ⊇.
+    -/
 theorem space_boundary (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
     (hS : S.space = stdSimplex ℝ (Fin (m + 1))) :
     (S.boundary k).space = stdSimplex ℝ (Fin m) := by
