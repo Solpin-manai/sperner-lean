@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2021 Yaël Dillies, Bhavik Mehta. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Yaël Dillies, Bhavik Mehta, Kaan Tahti
+Authors: Yaël Dillies, Bhavik Mehta, Sol Manai
 -/
 import Mathlib.Analysis.Convex.SimplicialComplex.Basic
 import Mathlib.Analysis.Convex.StdSimplex

@@ -11,7 +11,7 @@ with open(FILEPATH, 'r', encoding='utf-8') as f:
 
 # Fix: Remove duplicate copyright header  
 content = re.sub(
-    r'/\-\nCopyright \(c\) 2021.*?Authors: Yael Dillies, Bhavik Mehta, Kaan Tahti\n\-/',
+    r'/\-\nCopyright \(c\) 2021.*?Authors: Yael Dillies, Bhavik Mehta, Sol Manai\n\-/',
     '',
     content,
     flags=re.DOTALL
