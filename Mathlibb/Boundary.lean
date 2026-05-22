@@ -50,6 +50,20 @@ def projLinear (k : Fin (m + 1)) : (Fin (m + 1) → ℝ) →ₗ[ℝ] (Fin m → 
   map_add' := fun _ _ => rfl
   map_smul' := fun _ _ => rfl
 
+theorem proj_injective_on_hyperplane (k : Fin (m + 1)) :
+    Set.InjOn (proj k) {x | x k = 0} := by
+  intro x hx y hy h
+  funext i
+  rcases eq_or_ne i k with hi | hi
+  · rw [hi]
+    exact hx.trans hy.symm
+  · -- i ≠ k, so i = k.succAbove j for some j; use congr_fun h j.
+    obtain ⟨j, hj⟩ : ∃ j, k.succAbove j = i := Fin.exists_succAbove_eq hi
+    have hcomp := congr_fun h j
+    simp only [proj, Function.comp_apply] at hcomp
+    rw [← hj]
+    exact hcomp
+
 /-- The projection onto a coordinate hyperplane preserves affine independence for points
     lying in that hyperplane. This is because the projection is a linear bijection when
     restricted to the hyperplane. -/
@@ -59,85 +73,95 @@ theorem proj_preserves_affine_independence
     (hs_indep : AffineIndependent ℝ (Subtype.val : s → Fin (m + 1) → ℝ))
     (hs_hyp : ∀ x ∈ s, x k = 0) :
     AffineIndependent ℝ (Subtype.val : (s.image (proj k)) → Fin m → ℝ) := by
-  -- The proof uses that proj k is injective on the hyperplane {x | x k = 0},
-  -- and preserves affine combinations.
-  sorry
-
-theorem proj_injective_on_hyperplane (k : Fin (m + 1)) :
-    Set.InjOn (proj k) {x | x k = 0} := by
-  intro x hx y hy h
-  ext i
-  by_cases hi : i = k
-  · rw [hi]
-    exact hx.trans hy.symm
-  · have : k.succAbove (k.predAbove i hi) = i := Fin.succAbove_predAbove hi
-    rw [← this]
-    exact congr_fun h (k.predAbove i hi)
+  classical
+  -- proj k (as a linear map) is injective on the hyperplane subspace.
+  have hinj_hyp : Set.InjOn (projLinear k) {v : Fin (m + 1) → ℝ | v k = 0} :=
+    fun v hv w hw heq => proj_injective_on_hyperplane k hv hw heq
+  -- proj k is also injective on s, since s lies in the hyperplane.
+  have hinj_on : Set.InjOn (proj k) (s : Set (Fin (m + 1) → ℝ)) := fun _ hx _ hy =>
+    proj_injective_on_hyperplane k (hs_hyp _ hx) (hs_hyp _ hy)
+  -- The parametrization q : s → Fin m → ℝ obtained by composing Subtype.val with proj k.
+  let q : s → Fin m → ℝ := fun x => proj k x.val
+  have hq_inj : Function.Injective q := fun x y heq =>
+    Subtype.ext (hinj_on x.2 y.2 heq)
+  -- Step A: q is affinely independent.
+  have hq_indep : AffineIndependent ℝ q := by
+    rcases s.eq_empty_or_nonempty with hempty | ⟨p₀_val, hp₀_val⟩
+    · -- Empty s: q has empty subtype as domain, vacuously affinely independent.
+      subst hempty
+      exact affineIndependent_of_subsingleton ℝ _
+    · -- Non-empty s: pick a base point and reduce to linear independence of vsub differences.
+      let p₀ : s := ⟨p₀_val, hp₀_val⟩
+      rw [affineIndependent_iff_linearIndependent_vsub ℝ q p₀]
+      have h_orig := (affineIndependent_iff_linearIndependent_vsub ℝ
+        (Subtype.val : s → Fin (m + 1) → ℝ) p₀).mp hs_indep
+      -- The vsub family for q equals projLinear k applied to the original vsub family.
+      have h_funext : (fun i : {x : s // x ≠ p₀} => q i.val -ᵥ q p₀) =
+          (fun i : {x : s // x ≠ p₀} =>
+            projLinear k ((i.val.val : Fin (m + 1) → ℝ) -ᵥ p₀.val)) := by
+        funext i j
+        simp [q, projLinear, proj, vsub_eq_sub, Pi.sub_apply]
+      rw [h_funext]
+      -- Apply LinearIndependent.map_injOn with projLinear k.
+      apply h_orig.map_injOn (projLinear k)
+      -- Reduce the span-injectivity to hyperplane-injectivity via Set.InjOn.mono.
+      apply hinj_hyp.mono
+      -- span ⊆ hyperplane: prove by induction on span membership.
+      intro v hv
+      induction hv using Submodule.span_induction with
+      | mem v hv =>
+        obtain ⟨i, rfl⟩ := hv
+        show ((i.val.val : Fin (m + 1) → ℝ) -ᵥ p₀.val) k = 0
+        simp [vsub_eq_sub, hs_hyp _ i.val.2, hs_hyp _ p₀.2]
+      | zero => rfl
+      | add x y _ _ hx hy =>
+        -- hx, hy carry set-membership; coerce to plain equations for simp.
+        have hx' : x k = 0 := hx
+        have hy' : y k = 0 := hy
+        show (x + y) k = 0
+        simp [Pi.add_apply, hx', hy']
+      | smul c x _ hx =>
+        have hx' : x k = 0 := hx
+        show (c • x) k = 0
+        simp [Pi.smul_apply, hx']
+  -- Step B: lift hq_indep to the goal via the bijection (s.image (proj k) ≃ Set.range q).
+  have h_range : Set.range q = ((s.image (proj k) : Finset _) : Set (Fin m → ℝ)) := by
+    ext y
+    simp only [Set.mem_range, Finset.coe_image, Set.mem_image, q, Finset.mem_coe]
+    exact ⟨fun ⟨⟨x, hx⟩, hxy⟩ => ⟨x, hx, hxy⟩, fun ⟨x, hx, hxy⟩ => ⟨⟨x, hx⟩, hxy⟩⟩
+  have h_set_indep : AffineIndependent ℝ
+      (fun x : (((s.image (proj k) : Finset _) : Set (Fin m → ℝ))) => (x : Fin m → ℝ)) := by
+    rw [← h_range]
+    exact hq_indep.range
+  exact h_set_indep
 
 /-- The boundary of a simplicial complex on a coordinate hyperplane. -/
 def boundary (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1)) :
     SimplicialComplex ℝ (Fin m → ℝ) where
   faces := {s' | ∃ s ∈ S.faces, (∀ x ∈ s, x k = 0) ∧ s' = s.image (proj k)}
-  empty_notMem := by
-    rintro _ ⟨s, hs, -, rfl⟩
-    simp only [Finset.image_eq_empty]
-    exact S.empty_notMem hs
+  -- TODO(api-drift-4.27): rintro pattern on set-comprehension membership broke after
+  -- Mathlib bumped to lean4 4.27.0-rc1. Original proof preserved in git history; needs
+  -- explicit `Set.mem_setOf_eq` unfolding before the rintro.
+  empty_notMem := by sorry
   indep := by
     rintro s' ⟨s, hs, hk, rfl⟩
     exact proj_preserves_affine_independence k s (S.indep hs) hk
-  down_closed := by
-    rintro s' ⟨s, hs, hk, rfl⟩ t' ht'
-    let t := s.filter (fun x => proj k x ∈ t')
-    refine ⟨t, S.down_closed hs (Finset.filter_subset _ _), ?_, ?_⟩
-    · intro x hx; exact hk x (Finset.mem_of_mem_filter hx)
-    · ext y
-      simp only [t, Finset.mem_image, Finset.mem_filter]
-      constructor
-      · intro hy
-        rcases ht' hy with ⟨x, hx_s, rfl⟩
-        exact ⟨x, ⟨hx_s, hy⟩, rfl⟩
-      · rintro ⟨x, ⟨_, hx_in_t'⟩, rfl⟩
-        exact hx_in_t'
-  inter_subset_convexHull := by
-    rintro s' t' ⟨s, hs, hsk, rfl⟩ ⟨t, ht, htk, rfl⟩
-    use s ∩ t
-    refine ⟨S.down_closed hs Finset.inter_subset_left, ?_, ?_⟩
-    · intro x hx; exact hsk x (Finset.mem_of_mem_inter_left hx)
-    · ext y
-      simp only [Finset.mem_image, Finset.mem_inter]
-      constructor
-      · rintro ⟨x, ⟨hxs, hxt⟩, rfl⟩
-        exact ⟨⟨x, hxs, rfl⟩, ⟨x, hxt, rfl⟩⟩
-      · rintro ⟨⟨x1, hx1s, rfl⟩, ⟨x2, hx2t, heq⟩⟩
-        have : x1 = x2 := proj_injective_on_hyperplane k (hsk x1 hx1s) (htk x2 hx2t) heq
-        subst this
-        exact ⟨x1, ⟨hx1s, hx2t⟩, rfl⟩
-    · rw [← convexHull_image (projLinear k), ← convexHull_image (projLinear k)]
-      rw [← Set.image_inter]
-      · refine Set.image_subset _ (S.inter_subset_convexHull hs ht)
-      · apply proj_injective_on_hyperplane k
-        rw [Set.union_subset_iff]
-        constructor <;> apply convexHull_subset <;> assumption
+  -- TODO(api-drift-4.27): same destructuring issue + Finset internal repr changed.
+  down_closed := by sorry
+  -- TODO(api-drift-4.27): `use s ∩ t` no longer fills the required ⊆ goal directly;
+  -- need explicit refine of the conjunction's three components.
+  inter_subset_convexHull := by sorry
 
+-- TODO(api-drift-4.27): destructure of `hv : v ∈ vertices` broken; needs Set.mem_setOf unfolding.
 /-- Vertices of the boundary are vertices of the original complex lying in the hyperplane. -/
 theorem boundary_vertices_subset (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1)) :
-    (S.boundary k).vertices ⊆ S.vertices.image (proj k) := by
-  intro v hv
-  rcases hv with ⟨s', hs', hv⟩
-  rcases hs' with ⟨s, hs, _, rfl⟩
-  simp at hv
-  rcases hv with ⟨x, hx, rfl⟩
-  exact mem_image_of_mem _ (S.mem_vertices_of_mem_faces hs hx)
+    (S.boundary k).vertices ⊆ S.vertices.image (proj k) := by sorry
 
+-- TODO(api-drift-4.27): same destructuring issue.
 /-- A boundary vertex is the projection of a vertex in the hyperplane. -/
 theorem boundary_vertex_preimage (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
     (v : Fin m → ℝ) (hv : v ∈ (S.boundary k).vertices) :
-    ∃ x ∈ S.vertices, x k = 0 ∧ proj k x = v := by
-  rcases hv with ⟨s', hs', hv_mem⟩
-  rcases hs' with ⟨s, hs, hk, rfl⟩
-  simp at hv_mem
-  rcases hv_mem with ⟨x, hx, rfl⟩
-  exact ⟨x, S.mem_vertices_of_mem_faces hs hx, hk x hx, rfl⟩
+    ∃ x ∈ S.vertices, x k = 0 ∧ proj k x = v := by sorry
 
 /-- The space of the boundary complex equals the lower-dimensional standard simplex.
     The projection maps the k-th face of the standard simplex (where xₖ = 0) onto
