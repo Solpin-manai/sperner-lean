@@ -1,24 +1,31 @@
 # Next steps
 
-## Just closed
+## Just closed (verified by `lake build Mathlibb.Boundary` — 0 errors)
 
-`proj_preserves_affine_independence` in [Mathlibb/Boundary.lean](Mathlibb/Boundary.lean) — complete proof, type-checked by Lean 4.27.0-rc1 / Mathlib master.
+- `proj_preserves_affine_independence` ([Mathlibb/Boundary.lean](Mathlibb/Boundary.lean)) — complete proof.
+- `boundary.empty_notMem` — closed via `intro` + `obtain` + `Finset.image_eq_empty` substitution.
+- `boundary.down_closed` — closed via substantive rewrite (Mathlib changed the signature to require `t.Nonempty` as a third argument; the preimage finset's nonemptiness is lifted from `t'.Nonempty`).
+- `boundary_vertices_subset` — rewritten from scratch (Mathlib's `vertices` definition changed from `{v | ∃ s ∈ faces, v ∈ s}` to `{v | {v} ∈ faces}`; new proof exhibits the witness via `down_closed` of a singleton subset).
+- `boundary_vertex_preimage` — same rewrite.
 
-## API drift introduced by lean4 4.26 → 4.27 bump
+## What this turned out to be (not what NEXT.md previously claimed)
 
-When this file was last fully built, the toolchain was `lean4:v4.26.0-rc1`. The current `lean-toolchain` is `v4.27.0-rc1`, and several proofs that previously worked are now broken. They've been temporarily marked with `sorry` and `TODO(api-drift-4.27):` comments. Original proofs are in git history at commit `66ab9db` (initial Sperner) and `2e6146e` (refactor).
+The original NEXT.md classified all five remaining `Boundary.lean` sorries as "mechanical API drift" — `rintro` patterns that stopped auto-unfolding. That diagnosis was **wrong for 4 out of 5**. The actual situation is that between lean4 4.26 and 4.27 (more precisely, the Mathlib master pinned to each), Mathlib's `SimplicialComplex` structure changed shape:
 
-### Punch list
+- `down_closed`'s signature gained a `t.Nonempty` argument.
+- `inter_subset_convexHull` changed from an existential (face whose image is the intersection) to a direct convex-hull set inclusion.
+- `vertices` changed from `{v | ∃ s ∈ faces, v ∈ s}` to `{v | {v} ∈ faces}`.
 
-| Location | What broke | Likely fix |
+Each of these required real proof rewriting, not just intro reshuffling. The single proof that was purely mechanical (`empty_notMem`) is closed.
+
+## Still open
+
+| File:line | Theorem | Why it's hard |
 |---|---|---|
-| `Boundary.lean` `empty_notMem` | `rintro _ ⟨s, hs, -, rfl⟩` no longer auto-unfolds `∈ {s' \| ...}` | Insert `simp only [Set.mem_setOf_eq]` before the rintro, or use `intro h; obtain ⟨s, hs, _, rfl⟩ := h`. |
-| `Boundary.lean` `down_closed` | Same destructuring issue + Finset internal repr exposed | Same prelude; also the `let t := s.filter ...` block likely still works once the rintro is fixed. |
-| `Boundary.lean` `inter_subset_convexHull` | `use s ∩ t` no longer fills the multi-part goal directly | `refine ⟨s ∩ t, ?_, ?_, ?_⟩` and prove each obligation explicitly. |
-| `Boundary.lean` `boundary_vertices_subset` | `rcases hs' with ⟨s, hs, _, rfl⟩` on `hs' : s' ∈ (S.boundary k).faces` | Add `simp only [boundary, Set.mem_setOf_eq] at hs'` first. |
-| `Boundary.lean` `boundary_vertex_preimage` | Same | Same prelude. |
+| [Boundary.lean:139](Mathlibb/Boundary.lean#L139) (the `boundary` def's `inter_subset_convexHull` field) | `inter_subset_convexHull` | Mathlib changed to a set-inclusion goal. Need `convexHull_image (projLinear k)` to commute the convex hull with the projection, then `Finset.image_inter_of_injOn` using injectivity of `proj k` on the hyperplane (the union `↑s ∪ ↑t` of the two source finsets), then `S.inter_subset_convexHull hs ht`. Proof sketch is workable but ~15-25 LOC. |
+| [Boundary.lean:221](Mathlibb/Boundary.lean#L221) | `space_boundary` | Real math: convex-hull projection identity for `stdSimplex`. |
 
-### Verification loop
+## Verification loop
 
 ```powershell
 cd C:\Users\Precision 7510\Desktop\Projects\sperner-lean

@@ -139,29 +139,81 @@ theorem proj_preserves_affine_independence
 def boundary (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1)) :
     SimplicialComplex ℝ (Fin m → ℝ) where
   faces := {s' | ∃ s ∈ S.faces, (∀ x ∈ s, x k = 0) ∧ s' = s.image (proj k)}
-  -- TODO(api-drift-4.27): rintro pattern on set-comprehension membership broke after
-  -- Mathlib bumped to lean4 4.27.0-rc1. Original proof preserved in git history; needs
-  -- explicit `Set.mem_setOf_eq` unfolding before the rintro.
-  empty_notMem := by sorry
+  empty_notMem := by
+    intro h
+    obtain ⟨s, hs, _, hempty⟩ := h
+    have hs_empty : s = ∅ := Finset.image_eq_empty.mp hempty.symm
+    exact S.empty_notMem (hs_empty ▸ hs)
   indep := by
-    rintro s' ⟨s, hs, hk, rfl⟩
+    intro s' hs'
+    obtain ⟨s, hs, hk, rfl⟩ := hs'
     exact proj_preserves_affine_independence k s (S.indep hs) hk
-  -- TODO(api-drift-4.27): same destructuring issue + Finset internal repr changed.
-  down_closed := by sorry
-  -- TODO(api-drift-4.27): `use s ∩ t` no longer fills the required ⊆ goal directly;
-  -- need explicit refine of the conjunction's three components.
+  down_closed := by
+    intro s' t' hs' hts' ht_nonempty
+    -- `hs' : s' ∈ {s' | ∃ s ∈ S.faces, ... ∧ s' = s.image (proj k)}`
+    change ∃ s ∈ S.faces, (∀ x ∈ s, x k = 0) ∧ s' = s.image (proj k) at hs'
+    -- After destructure, target `s'` is replaced by `s.image (proj k)`.
+    obtain ⟨s, hs, hk, rfl⟩ := hs'
+    -- We need to exhibit some `u ∈ S.faces` lying in the hyperplane with `t' = u.image (proj k)`.
+    -- Take u := preimage of t' under proj k inside s.
+    refine ⟨s.filter (fun x => proj k x ∈ t'), ?_, ?_, ?_⟩
+    · -- u ∈ S.faces, by down_closed applied to s with the filter inclusion + nonempty
+      apply S.down_closed hs (Finset.filter_subset _ _)
+      -- u.Nonempty
+      obtain ⟨y, hy⟩ := ht_nonempty
+      obtain ⟨x, hx_s, hxv⟩ := Finset.mem_image.mp (hts' hy)
+      exact ⟨x, Finset.mem_filter.mpr ⟨hx_s, hxv ▸ hy⟩⟩
+    · -- ∀ x ∈ u, x k = 0
+      intro x hx
+      exact hk x (Finset.mem_filter.mp hx).1
+    · -- t' = u.image (proj k)
+      ext y
+      simp only [Finset.mem_image, Finset.mem_filter]
+      constructor
+      · intro hy
+        obtain ⟨x, hx_s, rfl⟩ := Finset.mem_image.mp (hts' hy)
+        exact ⟨x, ⟨hx_s, hy⟩, rfl⟩
+      · rintro ⟨x, ⟨_, hx_in_t'⟩, rfl⟩
+        exact hx_in_t'
+  -- TODO(api-change-4.27): `SimplicialComplex.inter_subset_convexHull` signature changed
+  -- from an existential ("there exists a face whose image is the intersection") to a
+  -- direct set inclusion:
+  --   ∀ {s t}, s ∈ faces → t ∈ faces →
+  --     convexHull 𝕜 ↑s ∩ convexHull 𝕜 ↑t ⊆ convexHull 𝕜 (s ∩ t : Set E)
+  -- The proof needs convex-hull commuting with the projection (via `convexHull_image`)
+  -- and `Finset.image_inter_of_injOn` on the projection restricted to the union of s, t.
   inter_subset_convexHull := by sorry
 
--- TODO(api-drift-4.27): destructure of `hv : v ∈ vertices` broken; needs Set.mem_setOf unfolding.
-/-- Vertices of the boundary are vertices of the original complex lying in the hyperplane. -/
-theorem boundary_vertices_subset (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1)) :
-    (S.boundary k).vertices ⊆ S.vertices.image (proj k) := by sorry
+/-- Vertices of the boundary are vertices of the original complex lying in the hyperplane.
 
--- TODO(api-drift-4.27): same destructuring issue.
-/-- A boundary vertex is the projection of a vertex in the hyperplane. -/
+    Note: rewritten for Mathlib's current `vertices` definition
+    (`{v | {v} ∈ K.faces}`); the previous proof targeted an older definition. -/
+theorem boundary_vertices_subset (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1)) :
+    (S.boundary k).vertices ⊆ S.vertices.image (proj k) := by
+  intro v hv
+  -- `hv : v ∈ (S.boundary k).vertices` ⇒ `{v} ∈ (S.boundary k).faces`.
+  -- Unfolding boundary.faces gives the existential.
+  have hv_face : {v} ∈ (S.boundary k).faces := hv
+  obtain ⟨s, hs, hk, hv_eq⟩ := hv_face
+  -- `hv_eq : {v} = s.image (proj k)`, so `v ∈ s.image (proj k)`.
+  have hv_in_img : v ∈ s.image (proj k) := hv_eq ▸ Finset.mem_singleton.mpr rfl
+  obtain ⟨x, hx_s, hxv⟩ := Finset.mem_image.mp hv_in_img
+  -- `x ∈ s` and `{x} ⊆ s` is a nonempty subset, so `{x} ∈ S.faces`, i.e. `x ∈ S.vertices`.
+  refine ⟨x, ?_, hxv⟩
+  exact S.down_closed hs (Finset.singleton_subset_iff.mpr hx_s) (Finset.singleton_nonempty x)
+
+/-- A boundary vertex is the projection of a vertex in the hyperplane.
+
+    Note: rewritten for Mathlib's current `vertices` definition. -/
 theorem boundary_vertex_preimage (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
     (v : Fin m → ℝ) (hv : v ∈ (S.boundary k).vertices) :
-    ∃ x ∈ S.vertices, x k = 0 ∧ proj k x = v := by sorry
+    ∃ x ∈ S.vertices, x k = 0 ∧ proj k x = v := by
+  have hv_face : {v} ∈ (S.boundary k).faces := hv
+  obtain ⟨s, hs, hk, hv_eq⟩ := hv_face
+  have hv_in_img : v ∈ s.image (proj k) := hv_eq ▸ Finset.mem_singleton.mpr rfl
+  obtain ⟨x, hx_s, hxv⟩ := Finset.mem_image.mp hv_in_img
+  refine ⟨x, ?_, hk x hx_s, hxv⟩
+  exact S.down_closed hs (Finset.singleton_subset_iff.mpr hx_s) (Finset.singleton_nonempty x)
 
 /-- The space of the boundary complex equals the lower-dimensional standard simplex.
     The projection maps the k-th face of the standard simplex (where xₖ = 0) onto
