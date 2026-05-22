@@ -7,6 +7,9 @@
 - `boundary.down_closed` — closed via substantive rewrite (Mathlib changed the signature to require `t.Nonempty` as a third argument; the preimage finset's nonemptiness is lifted from `t'.Nonempty`).
 - `boundary_vertices_subset` — rewritten from scratch (Mathlib's `vertices` definition changed from `{v | ∃ s ∈ faces, v ∈ s}` to `{v | {v} ∈ faces}`; new proof exhibits the witness via `down_closed` of a singleton subset).
 - `boundary_vertex_preimage` — same rewrite.
+- **`boundary.inter_subset_convexHull` — closed** via calc-style proof. The new Mathlib signature is a direct set inclusion `convexHull ↑s ∩ convexHull ↑t ⊆ convexHull (↑s ∩ ↑t)`. Proof: lift `S.inter_subset_convexHull hs ht` through `proj k '' _` using `Set.image_mono` (the new name for the deprecated `Set.image_subset`), commute with `convexHull` via an explicit `IsLinearMap ℝ (proj k)` (avoiding the FunLike coercion mismatch with `projLinear k`), then `InjOn.image_inter` on the hyperplane to commute image with intersection. Convexity of the hyperplane `{x | x k = 0}` is proven inline by direct unfolding.
+
+**All five "API drift" sorries in Boundary.lean are now closed.** Only `space_boundary` remains in that file (and it was never API drift — it's real research math).
 
 ## What this turned out to be (not what NEXT.md previously claimed)
 
@@ -18,37 +21,36 @@ The original NEXT.md classified all five remaining `Boundary.lean` sorries as "m
 
 Each of these required real proof rewriting, not just intro reshuffling. The single proof that was purely mechanical (`empty_notMem`) is closed.
 
-## Still open
+## Remaining sorries (all real research-side math, no more API drift)
 
-| File:line | Theorem | Why it's hard |
+| File:line | Theorem | What it needs |
 |---|---|---|
-| [Boundary.lean:139](Mathlibb/Boundary.lean#L139) (the `boundary` def's `inter_subset_convexHull` field) | `inter_subset_convexHull` | Mathlib changed to a set-inclusion goal. Need `convexHull_image (projLinear k)` to commute the convex hull with the projection, then `Finset.image_inter_of_injOn` using injectivity of `proj k` on the hyperplane (the union `↑s ∪ ↑t` of the two source finsets), then `S.inter_subset_convexHull hs ht`. Proof sketch is workable but ~15-25 LOC. |
-| [Boundary.lean:221](Mathlibb/Boundary.lean#L221) | `space_boundary` | Real math: convex-hull projection identity for `stdSimplex`. |
+| [Boundary.lean:266](Mathlibb/Boundary.lean#L266) | `space_boundary` | Convex-hull projection identity: `proj k` maps the `k`-th face of `stdSimplex ℝ (Fin (m+1))` onto `stdSimplex ℝ (Fin m)`. Most contained next-step; similar shape to the just-closed `inter_subset_convexHull`. |
+| [Adjacency.lean](Mathlibb/Adjacency.lean) | `num_containing_simplices_boundary` | Triangulation purity + half-space uniqueness. |
+| [Adjacency.lean](Mathlibb/Adjacency.lean) | `num_containing_simplices_interior` | Hyperplane separation theory. |
+| [Sperner.lean](Mathlibb/Sperner.lean) | `non_panchromatic_has_two_almost_facets` | Pigeonhole on the missing-color choice. |
+| [Sperner.lean](Mathlibb/Sperner.lean) | `strong_sperner` (inductive step) | Handshaking parity argument tying interior and boundary counts together. |
+| [Triangulation.lean](Mathlibb/Triangulation.lean) | 5 axiom-shaped sorries | Standard-simplex triangulation properties. |
 
 ## Verification loop
 
 ```powershell
 cd C:\Users\Precision 7510\Desktop\Projects\sperner-lean
-lake build Mathlibb.Boundary
+lake build Mathlibb.Boundary   # green, only `space_boundary` warns sorry
+lake build                      # full library
 ```
 
-If you've never built before in this clone: `lake exe cache get` first (downloads pre-built Mathlib `.olean`s; otherwise it's a 30-60 min from-source build).
-
-## Remaining real sorries (not API drift)
-
-These were `sorry` before I started and remain `sorry` — actual mathematical work:
-
-| File | Theorem | Issue |
-|---|---|---|
-| `Boundary.lean` | `space_boundary` | Needs convex hull projection theory |
-| `Adjacency.lean` (Mathlibb/) | `num_containing_simplices_boundary` | Needs triangulation purity + half-space uniqueness |
-| `Adjacency.lean` (Mathlibb/) | `num_containing_simplices_interior` | Needs hyperplane separation theory |
-| `Sperner.lean` (Mathlibb/) | `non_panchromatic_has_two_almost_facets` | Partial; needs duplicate color argument |
-| `Sperner.lean` (Mathlibb/) | `strong_sperner` (inductive step) | Needs handshaking parity argument |
-| `Triangulation.lean` (Mathlibb/) | Five sorries | Needs `Mathlibb/Triangulation.lean` reading |
+If you've never built before in this clone: `lake exe cache get` first (downloads pre-built Mathlib `.olean`s; otherwise it's a 30–60 min from-source build).
 
 ## Suggested order
 
-1. **First**: clear the API drift (5 sorries above). All five have the same shape — fix one, the pattern transfers to the others. ~1–2 hours of focused work.
-2. **Then**: pick one real sorry. `boundary_finite` is already done; `space_boundary` is the next most contained one in `Boundary.lean` (already has the strategy: convex hull commutes with linear projection).
-3. **The famous theorem**: `strong_sperner` itself is the door-counting / handshaking parity argument outlined in the README.
+1. **`space_boundary`** — most self-contained remaining sorry. Strategy: characterize `(S.boundary k).space` as `proj k '' (S.space ∩ {x | x k = 0})`, then evaluate using `S.space = stdSimplex` to derive `stdSimplex (Fin m)`. Likely 30–60 LOC, using the same `IsLinearMap`/`InjOn.image_inter` machinery proven in `inter_subset_convexHull`.
+2. The two `Adjacency.lean` sorries need triangulation purity machinery that may not exist in Mathlib yet — significantly harder.
+3. `strong_sperner` is the famous theorem (door-counting / handshaking parity). Depends on everything above.
+
+## Lessons from this round
+
+- **Pin Mathlib. Treat every `lake update` as a potential breakage event.** The semantic-change shocks (`vertices` def, `down_closed` signature, `inter_subset_convexHull` shape, `Set.image_subset` deprecation, the `Set.image_inter` vs `InjOn.image_inter` split) all came from Mathlib master moving. `lake-manifest.json` pins a rev only *after* an update.
+- **Lean's error messages are precise; the underlying API churn is not.** Reading the upstream Mathlib `Basic.lean` to see the *current* structure shape saved hours of guessing. Always go to the source.
+- **Don't trust "mechanical" labels on stale sorries.** If a sorry has sat across a Mathlib bump cycle, assume the API moved underneath it. The "1–2 hour mechanical fix" classification from a previous session was wrong for 4 of 5.
+- **The `IsLinearMap` workaround for FunLike mismatch.** `(projLinear k).image_convexHull` produces `⇑(projLinear k)` which doesn't unify with `proj k`. Building `IsLinearMap ℝ (proj k)` directly avoids the coercion entirely.

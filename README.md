@@ -52,35 +52,26 @@ theorem strong_sperner {S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)} {c : E 
 - Core definitions: `IsSpernerColoring`, `IsPanchromatic`, `IsAlmostPanchromatic`, `proj`, `projLinear`, `IsFacetOf`, `containingSimplices`, `OnGeometricBoundary`.
 - `Mathlibb/Boundary.lean`:
   - `proj_injective_on_hyperplane` — `proj k` is injective on `{x | x k = 0}`.
-  - `proj_preserves_affine_independence` — affine independence transfers through `projLinear k` for points on the hyperplane. (Proof landed via `affineIndependent_iff_linearIndependent_vsub` + `LinearIndependent.map_injOn` + a `Submodule.span_induction` showing the relevant span lies inside the hyperplane subspace.)
-  - `boundary.indep` — affine-independence field of the boundary complex (delegates to `proj_preserves_affine_independence`).
+  - `proj_preserves_affine_independence` — affine independence transfers through `projLinear k` for points on the hyperplane.
+  - `boundary` (the boundary `SimplicialComplex` definition) — all four `SimplicialComplex` fields proven:
+    - `empty_notMem`, `indep`, `down_closed` (with the new `t.Nonempty` argument pattern), `inter_subset_convexHull` (calc-style proof via `Set.image_mono` + `InjOn.image_inter` + explicit `IsLinearMap` over `proj k`).
+  - `boundary_vertices_subset` — rewritten for the new `vertices` definition `{v | {v} ∈ faces}`.
+  - `boundary_vertex_preimage` — same.
   - `boundary_finite` — the boundary of a finite complex is finite.
 - `Mathlibb/Adjacency.lean`:
   - `affineIndependent_on_hyperplane_card_le`
   - `simplices_same_side_eq`
 
-### Mechanical `sorry`s — Mathlib API drift (4.26 → 4.27)
+### Open mathematical `sorry`s (no more API drift)
 
-The following five proofs were complete on `lean4:v4.26.0-rc1` and broke purely on syntactic API drift after the toolchain bump. The previous proofs are preserved in git history; each `sorry` carries a `TODO(api-drift-4.27)` comment naming the specific drift. None of these require new mathematics.
-
-| File | Theorem | Drift class |
-|------|---------|-------------|
-| [Boundary.lean:145](Mathlibb/Boundary.lean#L145) | `boundary.empty_notMem` | `rintro` over set-comprehension membership |
-| [Boundary.lean:150](Mathlibb/Boundary.lean#L150) | `boundary.down_closed` | same `rintro` + `Finset` repr |
-| [Boundary.lean:153](Mathlibb/Boundary.lean#L153) | `boundary.inter_subset_convexHull` | `use s ∩ t` no longer fills `⊆` directly |
-| [Boundary.lean:158](Mathlibb/Boundary.lean#L158) | `boundary_vertices_subset` | `Set.mem_setOf` unfolding needed before `rintro` |
-| [Boundary.lean:164](Mathlibb/Boundary.lean#L164) | `boundary_vertex_preimage` | same destructuring drift |
-
-### Open mathematical `sorry`s
-
-These are the real research-side gaps.
+These are the real research-side gaps; none are mechanical.
 
 | File | Theorem | What it needs |
 |------|---------|---------------|
-| [Boundary.lean:172](Mathlibb/Boundary.lean#L172) | `space_boundary` | Convex-hull projection identity for `stdSimplex`. |
+| [Boundary.lean:266](Mathlibb/Boundary.lean#L266) | `space_boundary` | Convex-hull projection identity: `proj k` maps the `k`-th face of `stdSimplex ℝ (Fin (m+1))` onto `stdSimplex ℝ (Fin m)`. Most contained next-step. |
 | [Sperner.lean:237](Mathlibb/Sperner.lean#L237) | `panchromatic_has_unique_almost_facet` (final case) | Duplicate-color argument. |
 | [Sperner.lean:277](Mathlibb/Sperner.lean#L277) | `non_panchromatic_has_two_almost_facets` | Pigeonhole on the missing-color choice. |
-| [Sperner.lean:299](Mathlibb/Sperner.lean#L299) | `strong_sperner` (inductive step) | Handshaking parity argument tying interior/boundary counts together. |
+| [Sperner.lean:299](Mathlibb/Sperner.lean#L299) | `strong_sperner` (inductive step) | Handshaking parity argument tying interior/boundary counts. |
 | [Triangulation.lean:101](Mathlibb/Triangulation.lean#L101) | (purity / interior axiom) | Standard-simplex triangulation property. |
 | [Triangulation.lean:128](Mathlibb/Triangulation.lean#L128) | (purity / interior axiom) | Standard-simplex triangulation property. |
 | [Triangulation.lean:141](Mathlibb/Triangulation.lean#L141) | (purity / interior axiom) | Standard-simplex triangulation property. |

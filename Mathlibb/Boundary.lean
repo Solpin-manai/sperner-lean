@@ -175,14 +175,59 @@ def boundary (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
         exact ⟨x, ⟨hx_s, hy⟩, rfl⟩
       · rintro ⟨x, ⟨_, hx_in_t'⟩, rfl⟩
         exact hx_in_t'
-  -- TODO(api-change-4.27): `SimplicialComplex.inter_subset_convexHull` signature changed
-  -- from an existential ("there exists a face whose image is the intersection") to a
-  -- direct set inclusion:
-  --   ∀ {s t}, s ∈ faces → t ∈ faces →
-  --     convexHull 𝕜 ↑s ∩ convexHull 𝕜 ↑t ⊆ convexHull 𝕜 (s ∩ t : Set E)
-  -- The proof needs convex-hull commuting with the projection (via `convexHull_image`)
-  -- and `Finset.image_inter_of_injOn` on the projection restricted to the union of s, t.
-  inter_subset_convexHull := by sorry
+  inter_subset_convexHull := by
+    intro s' t' hs' ht'
+    change ∃ s ∈ S.faces, (∀ x ∈ s, x k = 0) ∧ s' = s.image (proj k) at hs'
+    change ∃ s ∈ S.faces, (∀ x ∈ s, x k = 0) ∧ t' = s.image (proj k) at ht'
+    obtain ⟨s, hs, hsk, rfl⟩ := hs'
+    obtain ⟨t, ht, htk, rfl⟩ := ht'
+    -- Convexity of the hyperplane {x | x k = 0}: kernel of a coordinate projection.
+    have h_conv_hyp : Convex ℝ {x : Fin (m + 1) → ℝ | x k = 0} := by
+      intro x hx y hy a b _ _ _
+      simp only [Set.mem_setOf_eq] at hx hy
+      show (a • x + b • y) k = 0
+      simp [Pi.add_apply, Pi.smul_apply, hx, hy]
+    -- s, t ⊆ hyperplane, hence their convex hulls also lie in the hyperplane.
+    have hs_sub : (↑s : Set (Fin (m + 1) → ℝ)) ⊆ {x : Fin (m + 1) → ℝ | x k = 0} :=
+      fun x hx => hsk x (Finset.mem_coe.mp hx)
+    have ht_sub : (↑t : Set (Fin (m + 1) → ℝ)) ⊆ {x : Fin (m + 1) → ℝ | x k = 0} :=
+      fun x hx => htk x (Finset.mem_coe.mp hx)
+    have h_hull_s : convexHull ℝ (↑s : Set (Fin (m + 1) → ℝ)) ⊆ {x : Fin (m + 1) → ℝ | x k = 0} :=
+      convexHull_min hs_sub h_conv_hyp
+    have h_hull_t : convexHull ℝ (↑t : Set (Fin (m + 1) → ℝ)) ⊆ {x : Fin (m + 1) → ℝ | x k = 0} :=
+      convexHull_min ht_sub h_conv_hyp
+    -- proj k is injective on the union convexHull ↑s ∪ convexHull ↑t (subset of hyperplane).
+    have h_inj_hull : Set.InjOn (proj k) (convexHull ℝ (↑s : Set _) ∪ convexHull ℝ (↑t : Set _)) :=
+      (proj_injective_on_hyperplane k).mono (Set.union_subset h_hull_s h_hull_t)
+    -- proj k is also injective on ↑s ∪ ↑t (Set union of Finset coercions).
+    have h_inj_st : Set.InjOn (proj k) ((↑s : Set _) ∪ (↑t : Set _)) := by
+      apply (proj_injective_on_hyperplane k).mono
+      intro x hx
+      cases hx with
+      | inl hxs => exact hsk x (Finset.mem_coe.mp hxs)
+      | inr hxt => exact htk x (Finset.mem_coe.mp hxt)
+    -- proj k is linear directly (not just via projLinear). This avoids the FunLike
+    -- coercion mismatch when applying `IsLinearMap.image_convexHull`.
+    have h_proj_lin : IsLinearMap ℝ (proj k) :=
+      ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+    -- Step 1: rewrite the goal LHS so we can apply S.inter_subset_convexHull through `proj k '' _`.
+    have h_lhs_eq : convexHull ℝ (↑(s.image (proj k)) : Set _) ∩
+                    convexHull ℝ (↑(t.image (proj k)) : Set _) =
+                    proj k '' (convexHull ℝ (↑s : Set _) ∩ convexHull ℝ (↑t : Set _)) := by
+      rw [Finset.coe_image, Finset.coe_image]
+      rw [← h_proj_lin.image_convexHull, ← h_proj_lin.image_convexHull]
+      exact (h_inj_hull.image_inter Set.subset_union_left Set.subset_union_right).symm
+    rw [h_lhs_eq]
+    -- Step 2: chain through S.inter_subset_convexHull and unfold the RHS shape.
+    calc proj k '' (convexHull ℝ (↑s : Set _) ∩ convexHull ℝ (↑t : Set _))
+        ⊆ proj k '' convexHull ℝ ((↑s : Set _) ∩ ↑t) :=
+          Set.image_mono (S.inter_subset_convexHull hs ht)
+      _ = convexHull ℝ (proj k '' ((↑s : Set _) ∩ ↑t)) :=
+          h_proj_lin.image_convexHull _
+      _ = convexHull ℝ (proj k '' (↑s : Set _) ∩ proj k '' ↑t) := by
+          rw [h_inj_st.image_inter Set.subset_union_left Set.subset_union_right]
+      _ = convexHull ℝ ((↑(s.image (proj k)) : Set _) ∩ ↑(t.image (proj k))) := by
+          rw [← Finset.coe_image, ← Finset.coe_image]
 
 /-- Vertices of the boundary are vertices of the original complex lying in the hyperplane.
 
