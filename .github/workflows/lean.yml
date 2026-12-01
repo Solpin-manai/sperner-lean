@@ -1,0 +1,28 @@
+name: Lean
+
+# Runs once a pull request is marked ready (a draft spends no minutes), and on main.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+concurrency:
+  group: lean-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  complete:
+    name: complete
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: "Mathlibb"
+      # Fails while any step of Sperner's lemma is still `sorry`: a green run is the claim
+      # "the lemma is proved", checked by Lean itself.
+      - name: The proof is complete
+        run: python3 tools/check_complete.py
