@@ -260,29 +260,96 @@ theorem boundary_vertex_preimage (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ
   refine ⟨x, ?_, hk x hx_s, hxv⟩
   exact S.down_closed hs (Finset.singleton_subset_iff.mpr hx_s) (Finset.singleton_nonempty x)
 
+/-- A coordinate hyperplane is convex. -/
+theorem convex_hyperplane (k : Fin (m + 1)) : Convex ℝ {x : Fin (m + 1) → ℝ | x k = 0} := by
+  intro x hx y hy a b _ _ _
+  simp only [Set.mem_setOf_eq] at hx hy
+  show (a • x + b • y) k = 0
+  simp [Pi.add_apply, Pi.smul_apply, hx, hy]
+
 /-- The space of the boundary complex equals the lower-dimensional standard simplex.
     The projection maps the k-th face of the standard simplex (where xₖ = 0) onto
     the (m-1)-dimensional standard simplex.
 
-    Status note (from rigor pass): this theorem as currently stated may be too weak.
-    The forward inclusion `(S.boundary k).space ⊆ stdSimplex ℝ (Fin m)` follows from
-    `S.space = stdSimplex (Fin (m+1))` alone (it's a consequence of convex-hull and
-    coordinate manipulation, similar to the `inter_subset_convexHull` proof above).
-    The reverse inclusion `stdSimplex ℝ (Fin m) ⊆ (S.boundary k).space` appears to
-    require the additional hypothesis that `S` triangulates the standard simplex
-    (i.e., a `Triangulation` structure, not just any `SimplicialComplex` with the
-    right space): given `v ∈ stdSimplex (Fin m)`, the lift `v_lift` with `(v_lift) k = 0`
-    lives in `S.space`, but the face containing it need not lie on the hyperplane
-    unless the complex is actually triangulating the simplex.
-
-    Suggested next step: either add a `Triangulation` hypothesis (the user's
-    `Mathlibb/Triangulation.lean` already declares such a structure), or split this
-    theorem into two — the unconditional ⊆ direction and the triangulation-conditional ⊇.
-    -/
+    No hypothesis beyond `S.space = stdSimplex` is needed: a point of the simplex with `x k = 0`
+    lies in the hull of a face, hence in the hull of the sub-face of the vertices carrying a
+    positive weight, and those vertices all have `k`-th coordinate `0` because the coordinate is
+    nonnegative on the simplex. -/
 theorem space_boundary (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
     (hS : S.space = stdSimplex ℝ (Fin (m + 1))) :
     (S.boundary k).space = stdSimplex ℝ (Fin m) := by
-  sorry
+  classical
+  have h_proj_lin : IsLinearMap ℝ (proj (m := m) k) := ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  apply Set.Subset.antisymm
+  · intro y hy
+    obtain ⟨s', hs', hy⟩ := mem_space_iff.1 hy
+    obtain ⟨s, hs, hk, rfl⟩ := hs'
+    rw [Finset.coe_image, ← h_proj_lin.image_convexHull] at hy
+    obtain ⟨x, hx, rfl⟩ := hy
+    have hxΔ : x ∈ stdSimplex ℝ (Fin (m + 1)) := hS ▸ convexHull_subset_space hs hx
+    have hxk : x k = 0 :=
+      (convexHull_min (fun u hu => hk u (Finset.mem_coe.1 hu)) (convex_hyperplane k)) hx
+    refine ⟨fun i => hxΔ.1 _, ?_⟩
+    have hsum := hxΔ.2
+    rw [Fin.sum_univ_succAbove _ k, hxk, zero_add] at hsum
+    exact hsum
+  · intro v hv
+    set x : Fin (m + 1) → ℝ := Fin.insertNth k (0 : ℝ) v with hx_def
+    have hxk : x k = 0 := by simp [hx_def]
+    have hxsucc : ∀ j, x (k.succAbove j) = v j := fun j => by simp [hx_def]
+    have hxproj : proj k x = v := funext hxsucc
+    have hxΔ : x ∈ stdSimplex ℝ (Fin (m + 1)) := by
+      refine ⟨fun i => ?_, ?_⟩
+      · rcases eq_or_ne i k with rfl | hi
+        · rw [hxk]
+        · obtain ⟨j, rfl⟩ := Fin.exists_succAbove_eq hi
+          rw [hxsucc]
+          exact hv.1 j
+      · rw [Fin.sum_univ_succAbove _ k, hxk, zero_add]
+        simp only [hxsucc]
+        exact hv.2
+    rw [← hS] at hxΔ
+    obtain ⟨s, hs, hxs⟩ := mem_space_iff.1 hxΔ
+    obtain ⟨w, hw0, hw1, hwx⟩ := Finset.mem_convexHull'.1 hxs
+    have hsΔ : ∀ u ∈ s, u ∈ stdSimplex ℝ (Fin (m + 1)) := fun u hu =>
+      hS ▸ S.subset_space hs (Finset.mem_coe.2 hu)
+    -- the vertices carrying a positive weight
+    set s₀ := s.filter (fun u => 0 < w u) with hs₀
+    have hzero : ∀ u ∈ s, u ∉ s₀ → w u = 0 := fun u hu hu' =>
+      le_antisymm (not_lt.1 fun h => hu' (Finset.mem_filter.2 ⟨hu, h⟩)) (hw0 u hu)
+    have hs₀_ne : s₀.Nonempty := by
+      by_contra hne
+      rw [Finset.not_nonempty_iff_eq_empty] at hne
+      have : ∑ u ∈ s, w u = 0 :=
+        Finset.sum_eq_zero fun u hu => hzero u hu (by rw [hne]; exact Finset.notMem_empty u)
+      rw [this] at hw1
+      exact zero_ne_one hw1
+    have hs₀_face : s₀ ∈ S.faces := S.down_closed hs (Finset.filter_subset _ _) hs₀_ne
+    -- every such vertex lies in the hyperplane
+    have hterm : ∀ u ∈ s, w u * u k = 0 := by
+      have hsum : ∑ u ∈ s, w u * u k = 0 := by
+        have := congrFun hwx k
+        rw [Finset.sum_apply] at this
+        simpa [hxk] using this
+      exact (Finset.sum_eq_zero_iff_of_nonneg
+        (fun u hu => mul_nonneg (hw0 u hu) ((hsΔ u hu).1 k))).1 hsum
+    have hk₀ : ∀ u ∈ s₀, u k = 0 := by
+      intro u hu
+      obtain ⟨hus, hwu⟩ := Finset.mem_filter.1 hu
+      rcases mul_eq_zero.1 (hterm u hus) with h | h
+      · exact absurd h hwu.ne'
+      · exact h
+    -- `x` is in the hull of that sub-face
+    have hx₀ : x ∈ convexHull ℝ (↑s₀ : Set (Fin (m + 1) → ℝ)) := by
+      refine Finset.mem_convexHull'.2 ⟨w, fun u hu => hw0 u (Finset.filter_subset _ _ hu), ?_, ?_⟩
+      · rw [← hw1]
+        exact Finset.sum_subset (Finset.filter_subset _ _) hzero
+      · rw [← hwx]
+        exact Finset.sum_subset (Finset.filter_subset _ _)
+          (fun u hu hu' => by rw [hzero u hu hu', zero_smul])
+    refine mem_space_iff.2 ⟨s₀.image (proj k), ⟨s₀, hs₀_face, hk₀, rfl⟩, ?_⟩
+    rw [Finset.coe_image, ← h_proj_lin.image_convexHull, ← hxproj]
+    exact Set.mem_image_of_mem _ hx₀
 
 /-- The boundary of a finite complex is finite. -/
 theorem boundary_finite (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
