@@ -351,6 +351,20 @@ theorem space_boundary (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fi
     rw [Finset.coe_image, ← h_proj_lin.image_convexHull, ← hxproj]
     exact Set.mem_image_of_mem _ hx₀
 
+/-- Taking the projection of a face inside the hyperplane loses nothing: `s ↦ s.image (proj k)`
+    is injective on the finite sets lying in `{x | x k = 0}`. -/
+theorem image_proj_injOn (k : Fin (m + 1)) :
+    Set.InjOn (fun s : Finset (Fin (m + 1) → ℝ) => s.image (proj k)) {s | ∀ x ∈ s, x k = 0} := by
+  have key : ∀ a b : Finset (Fin (m + 1) → ℝ), (∀ x ∈ a, x k = 0) → (∀ x ∈ b, x k = 0) →
+      a.image (proj k) = b.image (proj k) → a ⊆ b := by
+    intro a b ha hb hab x hx
+    have hmem : proj k x ∈ b.image (proj k) := hab ▸ Finset.mem_image_of_mem _ hx
+    obtain ⟨x', hx', hxx'⟩ := Finset.mem_image.1 hmem
+    have heq : x' = x := proj_injective_on_hyperplane k (hb x' hx') (ha x hx) hxx'
+    exact heq ▸ hx'
+  intro s hs t ht h
+  exact Finset.Subset.antisymm (key s t hs ht h) (key t s ht hs h.symm)
+
 /-- The boundary of a finite complex is finite. -/
 theorem boundary_finite (S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)) (k : Fin (m + 1))
     (hSfin : S.faces.Finite) : (S.boundary k).faces.Finite := by
