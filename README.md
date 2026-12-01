@@ -2,7 +2,7 @@
 
 A Lean 4 / Mathlib formalization of Sperner's lemma, a fundamental result in combinatorial topology.
 
-**Status:** work in progress — see [Current Status](#current-status) below for the precise inventory of completed lemmas, mechanical `sorry`s blocked on a Mathlib API drift, and open mathematical `sorry`s.
+**Status:** complete. `Geometry.Triangulation.sperner` is proved with no `sorry` and no added axiom; `python tools/check_complete.py` prints `COMPLETE` (it type-checks the statement in `tools/Statement.lean`, asks Lean for the axioms under the theorem, and scans `Mathlibb/` for `sorry` and `axiom`).
 
 ## Project Structure
 
@@ -11,98 +11,91 @@ sperner-lean/
 ├── lakefile.toml            # Lake build configuration
 ├── lean-toolchain           # Pinned to leanprover/lean4:v4.27.0-rc1
 ├── Mathlibb.lean            # Root library file
-└── Mathlibb/
-    ├── Triangulation.lean   # Standard-simplex triangulation properties
-    ├── Boundary.lean        # Boundary complex on a coordinate hyperplane
-    ├── Adjacency.lean       # Facet adjacency / containing-simplex lemmas
-    └── Sperner.lean         # Main theorem (`strong_sperner`)
+├── Mathlibb/
+│   ├── Triangulation.lean   # `Triangulation`; a facet lies in one top simplex on the boundary, in two inside
+│   ├── Boundary.lean        # Boundary complex on a coordinate hyperplane; its space is the smaller simplex
+│   └── Sperner.lean         # Door counting and the main theorem (`Triangulation.sperner`)
+└── tools/
+    ├── Statement.lean       # The claim, restated from scratch (the contract)
+    └── check_complete.py    # Machine check: statement, axioms, no `sorry`
 ```
 
-The four `.lean` files at the repository root (`Adjacency.lean`, `Adjacency_v2.lean`, `Boundary.lean`, `Sperner.lean`) are pre-refactor scratch versions kept for diff reference; they are **not** part of the active library (`lakefile.toml` only globs the `Mathlibb.*` namespace).
+The four `.lean` files at the repository root (`Adjacency.lean`, `Adjacency_v2.lean`, `Boundary.lean`, `Sperner.lean`) are pre-refactor scratch versions kept for diff reference; they are **not** part of the library (`lakefile.toml` builds only `Mathlibb.*`) and still contain `sorry`.
 
 ## Building
 
 ```bash
-lake exe cache get   # pulls pre-built Mathlib .oleans
-lake build           # builds the Mathlibb library
+lake exe cache get               # pulls pre-built Mathlib .oleans
+lake build                       # builds the Mathlibb library
+python tools/check_complete.py   # prints COMPLETE
 ```
 
-Build verified module-by-module on `lean4:v4.27.0-rc1` / Mathlib `master @ c752ef944eba` (the rev pinned in `lake-manifest.json`).
+Built and checked on `lean4:v4.27.0-rc1` / Mathlib `master @ c752ef944eba` (the rev pinned in `lake-manifest.json`).
 
 ## Main Result
 
-### Sperner's Lemma (`strong_sperner`)
+### Sperner's Lemma (`Geometry.Triangulation.sperner`)
 
 For any Sperner-colored triangulation of the standard n-simplex, the number of panchromatic
 (rainbow) simplices is **odd** (and hence at least 1).
 
 ```lean
-theorem strong_sperner {S : SimplicialComplex ℝ (Fin (m + 1) → ℝ)} {c : E → Fin (m + 1)}
-    (hSspace : S.space = stdSimplex ℝ (Fin (m + 1)))
-    (hSfin : S.faces.Finite)
-    (hc : IsSpernerColoring S c) :
-    Odd {s ∈ S.faces | IsPanchromatic c s}.ncard
+structure Triangulation (n : ℕ) where
+  toComplex : SimplicialComplex ℝ (Fin (n + 1) → ℝ)
+  space_eq : toComplex.space = stdSimplex ℝ (Fin (n + 1))
+  faces_finite : toComplex.faces.Finite
+
+def IsSpernerColoring (S : SimplicialComplex ℝ E) (c : E → Fin (m + 1)) : Prop :=
+  ∀ ⦃x i⦄, x ∈ S.vertices → x i = 0 → c x ≠ i
+
+def IsPanchromatic {α : Type*} (c : α → Fin (m + 1)) (X : Finset α) : Prop :=
+  Set.SurjOn c X univ
+
+theorem Triangulation.sperner {T : Triangulation m} {c : E → Fin (m + 1)}
+    (hc : IsSpernerColoring T.toComplex c) :
+    Odd {s ∈ T.toComplex.faces | IsPanchromatic c s}.ncard
 ```
 
-## Current Status
+Nothing is assumed about the triangulation beyond the three fields: that a facet lies in one top
+simplex on the boundary and in two inside is proved, not a hypothesis.
 
-### Complete
+## Proof
 
-- Project structure and Mathlib integration; `lake build` succeeds module-by-module up to remaining `sorry`s.
-- Core definitions: `IsSpernerColoring`, `IsPanchromatic`, `IsAlmostPanchromatic`, `proj`, `projLinear`, `IsFacetOf`, `containingSimplices`, `OnGeometricBoundary`.
-- `Mathlibb/Boundary.lean`:
-  - `proj_injective_on_hyperplane` — `proj k` is injective on `{x | x k = 0}`.
-  - `proj_preserves_affine_independence` — affine independence transfers through `projLinear k` for points on the hyperplane.
-  - `boundary` (the boundary `SimplicialComplex` definition) — all four `SimplicialComplex` fields proven:
-    - `empty_notMem`, `indep`, `down_closed` (with the new `t.Nonempty` argument pattern), `inter_subset_convexHull` (calc-style proof via `Set.image_mono` + `InjOn.image_inter` + explicit `IsLinearMap` over `proj k`).
-  - `boundary_vertices_subset` — rewritten for the new `vertices` definition `{v | {v} ∈ faces}`.
-  - `boundary_vertex_preimage` — same.
-  - `boundary_finite` — the boundary of a finite complex is finite.
-- `Mathlibb/Adjacency.lean`:
-  - `affineIndependent_on_hyperplane_card_le`
-  - `simplices_same_side_eq`
+The classical door-counting argument, by induction on the dimension.
 
-### Open mathematical `sorry`s (no more API drift)
+1. **Base case**: a triangulation of the 0-simplex is a single point (`zero_simplex_singleton`).
 
-These are the real research-side gaps; none are mechanical.
+2. **Inductive step** (`sperner_step`). A *door* is a face with one vertex less than a top simplex,
+   carrying exactly the nonzero colours. Count the pairs (top simplex, door inside it) in two ways.
+   - **By simplices** (`card_doors_mod_two`): a panchromatic simplex has one door, any other none
+     or two.
+   - **By doors** (`Triangulation.boundary_one`, `Triangulation.interior_two`): a door on the
+     boundary of the standard simplex lies in one top simplex, a door inside lies in two.
+   - **Parity**: the number of panchromatic simplices has the parity of the number of boundary
+     doors.
+   - **Induction**: by the Sperner condition all boundary doors lie on the facet `x 0 = 0`
+     (`door_onBoundary_iff`); there they are the panchromatic simplices of the boundary complex
+     (`SimplicialComplex.boundary`, a triangulation by `space_boundary`) for the induced colouring
+     `boundaryColoring` (`isPanchromatic_boundary_iff`).
 
-| File | Theorem | What it needs |
-|------|---------|---------------|
-| [Boundary.lean:266](Mathlibb/Boundary.lean#L266) | `space_boundary` | Convex-hull projection identity: `proj k` maps the `k`-th face of `stdSimplex ℝ (Fin (m+1))` onto `stdSimplex ℝ (Fin m)`. Most contained next-step. |
-| [Sperner.lean:237](Mathlibb/Sperner.lean#L237) | `panchromatic_has_unique_almost_facet` (final case) | Duplicate-color argument. |
-| [Sperner.lean:277](Mathlibb/Sperner.lean#L277) | `non_panchromatic_has_two_almost_facets` | Pigeonhole on the missing-color choice. |
-| [Sperner.lean:299](Mathlibb/Sperner.lean#L299) | `strong_sperner` (inductive step) | Handshaking parity argument tying interior/boundary counts. |
-| [Triangulation.lean:101](Mathlibb/Triangulation.lean#L101) | (purity / interior axiom) | Standard-simplex triangulation property. |
-| [Triangulation.lean:128](Mathlibb/Triangulation.lean#L128) | (purity / interior axiom) | Standard-simplex triangulation property. |
-| [Triangulation.lean:141](Mathlibb/Triangulation.lean#L141) | (purity / interior axiom) | Standard-simplex triangulation property. |
-| [Triangulation.lean:154](Mathlibb/Triangulation.lean#L154) | (purity / interior axiom) | Standard-simplex triangulation property. |
-| [Triangulation.lean:168](Mathlibb/Triangulation.lean#L168) | (purity / interior axiom) | Standard-simplex triangulation property. |
+### The geometry (`Mathlibb/Triangulation.lean`)
 
-## Proof Strategy
+The standard simplex lies in the hyperplane `∑ x = 1`, which misses the origin. So the vertices of
+a face are *linearly* independent, a top simplex is a basis of the ambient space, and the side of a
+facet `t` on which a point lies is the sign of `φ` there, for a linear functional `φ` vanishing on
+`t`. With that:
 
-The proof follows the classical "door-counting" or "handshaking" argument:
-
-1. **Base case (n=0)**: A 0-simplex has exactly 1 panchromatic face (itself).
-
-2. **Inductive step**:
-   - Define incidences between n-simplices and their 0-almost-panchromatic (n-1)-facets.
-   - **Counting by facets**: Boundary facets appear in 1 simplex, interior facets in 2.
-   - **Counting by simplices**: Panchromatic simplices have 1 such facet, others have 0 or 2.
-   - **Parity**: `|panchromatic| ≡ |boundary 0-almost facets| (mod 2)`.
-   - **Induction**: Boundary facets biject with panchromatic faces of the lower-dimensional boundary complex.
-
-## Key Missing Mathlib Lemmas
-
-To complete this formalization, the following pieces of supporting theory are needed (some may already exist in Mathlib under different names — PRs welcome):
-
-1. **Triangulation purity**: In a triangulation of an n-simplex, every face extends to an n-face.
-2. **Relative interior theory**: Distinct simplices in a complex have disjoint relative interiors.
-3. **Half-space uniqueness**: Two simplices sharing a facet and extending to the same side must be equal.
-4. **Convex-hull projection for the standard simplex**: The projection `proj k` maps the `k`-th face of `stdSimplex ℝ (Fin (m + 1))` onto `stdSimplex ℝ (Fin m)` (needed for `space_boundary`).
+- `subset_of_bary_mem_convexHull`: a face containing the barycentre of `t` contains `t`.
+- `exists_face_superset_near_bary`: near the barycentre of `t` the simplex is covered by the faces
+  containing `t` (finitely many closed simplices; the only topology in the proof).
+- `exists_container_pos`: on every side of `t` where the standard simplex has a point there is a
+  top simplex containing `t`.
+- `same_side_eq`: two top simplices containing `t` on the same side are equal (they would share a
+  point off their common face).
 
 ## Contributing
 
-This is personal research; there is no SLA on issues or PRs. If you spot something interesting (especially around the API-drift `sorry`s, which are mechanical), feel free to open an issue or PR — but expect responses on a best-effort basis.
+This is personal research; there is no SLA on issues or PRs. If you spot something interesting, feel free to open an issue or PR — but expect responses on a best-effort basis.
 
 ## License
 

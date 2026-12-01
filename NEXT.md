@@ -1,20 +1,37 @@
 # Next steps
 
 The goal: `python tools/check_complete.py` prints `COMPLETE`. This file is the live plan; the
-sections "Proof plan (S139)" and "State" are what a new round reads first.
+sections "State" and "Proof plan (S139)" are what a new round reads first.
 
-## State (measured, not from prose)
+## State (measured 2026-12-02, round 1, commit `8206e0e`)
 
-See the tick marks in the plan below and `grep -n sorry Mathlibb/*.lean`. Updated at the end of
-every round.
+**`python tools/check_complete.py` prints `COMPLETE`** (run after a full `lake build`, exit 0):
+
+```
+COMPLETE: Geometry.Triangulation.sperner is proved; axioms within
+['Classical.choice', 'Quot.sound', 'propext']; no sorry, no axiom in Mathlibb/.
+```
+
+Checked by hand as well, the same sitting:
+
+- `grep -n sorry Mathlibb/*.lean`: no line. No `axiom`, `native_decide`, `unsafe`,
+  `implemented_by`, `@[extern` either.
+- `#print axioms Geometry.Triangulation.sperner`: `propext`, `Classical.choice`, `Quot.sound`.
+- `#print Geometry.Triangulation`: the three fields `toComplex`, `space_eq`, `faces_finite`,
+  unchanged. `IsSpernerColoring`, `IsPanchromatic` and the statement of `Triangulation.sperner`
+  are character for character those of the starting commit `08ba869`.
+- `git diff 08ba869 -- tools/ lean-toolchain lake-manifest.json`: empty.
+- A full rebuild of the three modules prints no warning.
+
+**What is left:** nothing mathematical. The branch `claude/s139-ispat` is local: not pushed, no
+pull request (this round was told not to). A later round has nothing to prove; if it wants to
+improve something, see "Possible clean-up" at the end.
 
 ## Proof plan (S139)
 
-Written 2026-12-02 (round 1). The route is the classical door-counting proof by induction on the
-dimension, the one `Mathlibb/Sperner.lean` already sketched; what was missing was the geometry
-(a facet lies in one top simplex on the boundary and in two inside) and true statements of the
-auxiliary lemmas. Everything below follows from the three fields of `Triangulation` and nothing
-else; no step needs a change to the main statement.
+Written 2026-12-02 (round 1) before any proof, then carried out the same round. The route is the
+classical door-counting proof by induction on the dimension. Everything follows from the three
+fields of `Triangulation`; no step needed a change to the main statement.
 
 Notation: `E = Fin (n+1) → ℝ`, `K = T.toComplex`, `Δ = stdSimplex ℝ (Fin (n+1))`, `K.space = Δ`,
 `K.faces` finite. A *top simplex* is a face with `n+1` vertices, a *facet* a face with `n`.
@@ -28,131 +45,133 @@ with `φ`.
 
 ### A. Faces are linear simplices (`Mathlibb/Triangulation.lean`)
 
-- [ ] **A1 `mem_stdSimplex_of_mem_face`**: `s ∈ K.faces`, `x ∈ s` ⟹ `x ∈ Δ`.
-  (`K.subset_space` + `space_eq`.)
-- [ ] **A2 `linearIndependent_of_mem_faces`**: `s ∈ K.faces` ⟹ `LinearIndependent ℝ ((↑) : s → E)`.
-  From `K.indep` and `∑ i, x i = 1` on `s`: if `∑ a_u • u = 0`, apply the coordinate sum to get
-  `∑ a_u = 0`, then affine independence (`affineIndependent_iff`) gives `a = 0`.
-- [ ] **A3 `card_le_of_mem_faces`**: `s ∈ K.faces` ⟹ `s.card ≤ n + 1`.
-- [ ] **A4 `span_eq_top_of_card`**: `s ∈ K.faces`, `s.card = n + 1` ⟹ `span ℝ ↑s = ⊤`.
-- [ ] **A5 `card_le_of_hyperplane`**: `s ∈ K.faces`, `∀ x ∈ s, x k = 0` ⟹ `s.card ≤ n`.
-  (Already proved as `affineIndependent_on_hyperplane_card_le` in `Adjacency.lean`.)
+- [x] **A1 `mem_stdSimplex_of_mem_face`**: `s ∈ K.faces`, `x ∈ s` ⟹ `x ∈ Δ`.
+- [x] **A2 `linearIndependent_of_mem_faces`**: `s ∈ K.faces` ⟹ `LinearIndependent ℝ ((↑) : s → E)`.
+  Via the general `linearIndependent_of_affineIndependent_of_eq_one` (affinely independent points
+  on `f = 1` are linearly independent) with `f = coordSum n`.
+- [x] **A3 `card_le_of_mem_faces`**: `s ∈ K.faces` ⟹ `s.card ≤ n + 1`.
+- [x] **A4 `span_eq_top_of_card`**: `s ∈ K.faces`, `s.card = n + 1` ⟹ `span ℝ ↑s = ⊤`; and
+  `eq_zero_of_forall_mem_top`: a functional vanishing on a top simplex is `0`.
+- [x] **A5 `card_le_of_hyperplane`**: `s ∈ K.faces`, `∀ x ∈ s, x k = 0` ⟹ `s.card ≤ n`
+  (else the `k`-th coordinate functional would vanish on a basis).
 
 ### B. The barycentre of a face sees only the faces above it
 
-`bary t := (t.card : ℝ)⁻¹ • ∑ u ∈ t, u`.
+`bary t := ∑ u ∈ t, (t.card : ℝ)⁻¹ • u`.
 
-- [ ] **B1 `bary_mem_convexHull`**: `t` nonempty ⟹ `bary t ∈ convexHull ℝ ↑t`.
-- [ ] **B2 `subset_of_bary_mem_convexHull`**: `t, s ∈ K.faces`, `bary t ∈ convexHull ℝ ↑s` ⟹
-  `t ⊆ s`. Proof: `bary t ∈ convexHull ↑s ∩ convexHull ↑t ⊆ convexHull (↑s ∩ ↑t)`
-  (`K.inter_subset_convexHull`); write it as a combination over `s ∩ t`, compare with the
-  barycentre's own coefficients `1/card t > 0` by linear independence of `t` (A2): a vertex of `t`
-  outside `s` would have coefficient `0`.
-- [ ] **B3 `bary_pos`**: `t ∈ K.faces`, `¬ OnGeometricBoundary t` ⟹ `∀ k, 0 < bary t k`.
-  (Each coordinate is `≥ 0` on `Δ` and `> 0` at some vertex of `t`.)
+- [x] **B1 `bary_mem_convexHull`**, `bary_mem_stdSimplex`, `apply_bary_eq_zero`.
+- [x] **B2 `subset_of_bary_mem_convexHull`**: `t, s ∈ K.faces`, `bary t ∈ convexHull ℝ ↑s` ⟹
+  `t ⊆ s` (`K.inter_subset_convexHull`, then compare coefficients by A2).
+- [x] **B3 `bary_pos`**: `t ∈ K.faces`, `¬ OnGeometricBoundary t` ⟹ `∀ k, 0 < bary t k`.
 
 ### C. Local covering (the only topology)
 
-- [ ] **C1 `exists_face_superset_near_bary`**: `t ∈ K.faces`, `y ∈ Δ` ⟹
+- [x] **C1 `exists_face_superset_near_bary`**: `t ∈ K.faces`, `y ∈ Δ` ⟹
   `∃ δ, 0 < δ ∧ δ ≤ 1 ∧ ∃ s ∈ K.faces, t ⊆ s ∧ (1-δ) • bary t + δ • y ∈ convexHull ℝ ↑s`.
-  Proof: `C := ⋃ {convexHull s | s ∈ K.faces, ¬ t ⊆ s}` is closed (finitely many faces, each hull
-  compact: `Set.Finite.isCompact_convexHull`) and misses `bary t` (B2). `δ ↦ (1-δ)•bary t + δ•y`
-  is continuous and is `bary t` at `0`, so for small `δ > 0` the point is outside `C`; it is in
-  `Δ = K.space` by convexity, hence in some face, which must then contain `t`.
+  The union of the faces not containing `t` is closed (finitely many, each hull compact) and misses
+  `bary t`; the segment towards `y` leaves it only after a positive time.
 
 ### D. One top simplex on each side (`Mathlibb/Triangulation.lean`)
 
 Throughout `φ : E →ₗ[ℝ] ℝ` with `φ u = 0` for all `u ∈ t`.
 
-- [ ] **D1 `exists_container_pos`** (a simplex exists on any side where `Δ` has room):
-  `t ∈ K.faces`, `t.card = n`, `y ∈ Δ`, `0 < φ y` ⟹
+- [x] **D1 `exists_container_pos`**: `t ∈ K.faces`, `t.card = n`, `y ∈ Δ`, `0 < φ y` ⟹
   `∃ s ∈ K.faces, s.card = n+1 ∧ t ⊆ s ∧ ∀ v ∈ s, v ∉ t → 0 < φ v`.
-  Proof: C1 gives `s ⊇ t` with `q := (1-δ)•bary t + δ•y ∈ convexHull s`; `φ q = δ φ y > 0` but
-  `φ` vanishes on `convexHull t`, so `s ≠ t`, so `s.card = n+1` (A3) and `s = insert v t`;
-  `φ q = w_v φ v` with `w_v ≥ 0` gives `φ v > 0`.
-- [ ] **D2 `same_side_eq`** (replaces the old false-as-stated lemma, which used a coordinate):
-  `s₁, s₂ ∈ K.faces`, both of card `n+1`, `t ⊆ s₁`, `t ⊆ s₂`, `t.card = n`, `v₁ ∈ s₁ \ t`,
-  `v₂ ∈ s₂ \ t`, `0 < φ v₁`, `0 < φ v₂` ⟹ `s₁ = s₂`.
-  Proof: suppose `v₁ ≠ v₂`. `s₂` is a basis (A4): `v₁ = ∑_{u∈t} a_u u + b v₂`; `φ v₁ = b φ v₂` so
-  `b > 0`. With `L ≥ max |a_u|` the point `q := (v₁ + L ∑_{u∈t} u) / (1 + L n)` is a convex
-  combination of `s₁` (weights `1` and `L`) and of `s₂` (weights `a_u + L ≥ 0` and `b`; the weights
-  sum to `1 + L n` because the coordinate sum of every vertex is `1`). So
-  `q ∈ convexHull (↑s₁ ∩ ↑s₂) = convexHull ↑t ⊆ ker φ`, but `φ q = φ v₁ / (1 + L n) > 0`.
-- [ ] **D3 `boundary_one`**: `t ∈ K.faces`, `t.card = n`, `OnGeometricBoundary t` ⟹
-  `(T.facetContainers t).ncard = 1`. With `φ = ` the `k`-th coordinate: existence by D1 at
-  `y = e_k`; every container's extra vertex has `v k > 0` (`≥ 0` in `Δ`, `≠ 0` by A5); D2.
-- [ ] **D4 `interior_two`**: `t ∈ K.faces`, `t.card = n`, `¬ OnGeometricBoundary t` ⟹
-  `(T.facetContainers t).ncard = 2`. Take `φ ≠ 0` vanishing on `span t` (`span t ≠ ⊤` since
-  `card t = n`; `Submodule.exists_le_ker_of_lt_top`). `0 = φ (bary t) = ∑_k (bary t)_k φ e_k` with
-  all `(bary t)_k > 0` (B3) and some `φ e_k ≠ 0`, so there are `i, j` with `φ e_i > 0 > φ e_j`.
-  D1 for `φ` and for `-φ` gives two different containers; any container's extra vertex has
-  `φ v ≠ 0` (A4), so D2 for `φ` or `-φ` identifies it with one of the two.
+- [x] **D2 `same_side_eq`** (replaces the old lemma, which spoke of a coordinate):
+  `s₁, s₂` top simplices containing `t`, `t.card = n`, `v₁ ∈ s₁ \ t`, `v₂ ∈ s₂ \ t`, `0 < φ v₁`,
+  `0 < φ v₂` ⟹ `s₁ = s₂`. Write `v₁ = ∑ a_u u + b v₂` in the basis `s₂` (`b > 0`); with
+  `L = ∑ |a_u|` the point `(v₁ + L ∑_{u∈t} u) / (1 + L n)` is a convex combination of both
+  simplices and `φ` is positive there, but the hull of the common vertices is in `ker φ`.
+- [x] **D3 `boundary_one`**: `OnGeometricBoundary t` ⟹ `(T.facetContainers t).ncard = 1`
+  (`φ` = the `k`-th coordinate; D1 at `basisVec k`; A5; D2).
+- [x] **D4 `interior_two`**: `¬ OnGeometricBoundary t` ⟹ `(T.facetContainers t).ncard = 2`
+  (`φ ≠ 0` from `Submodule.exists_le_ker_of_lt_top`; `exists_basisVec_neg`: `φ` takes both signs
+  on the vertices of `Δ` because `φ (bary t) = 0` with positive coordinates; D1 for `φ` and `-φ`;
+  D2).
 
-`pure`, `at_most_two`, `interior_at_least_two` of the old file are not needed as separate lemmas
-and are deleted with it (purity for facets is D1; general purity is never used).
+`pure`, `at_most_two`, `interior_at_least_two` of the old file were not needed and are gone.
 
 ### E. The boundary complex (`Mathlibb/Boundary.lean`)
 
-- [ ] **E1 `space_boundary`**: true exactly as stated, without any extra hypothesis (the note above
-  it was wrong). `⊇`: lift `v ∈ stdSimplex (Fin m)` to `x` with `x k = 0`; `x ∈ K.space`, so
-  `x = ∑ w_u u` over a face `s`; the sub-face `{u ∈ s | 0 < w_u}` still has `x` in its hull, and all
-  its vertices have `u k = 0` because `0 = x k = ∑ w_u (u k)` with `u k ≥ 0`. `⊆`: a face in the
-  hyperplane has its hull in `Δ ∩ {x k = 0}`, whose projection is in the small simplex.
-- [ ] **E2 `image_proj_injOn`**: `s ↦ s.image (proj k)` is injective on faces inside `{x k = 0}`.
+- [x] **E1 `space_boundary`**: true exactly as stated; the note above it (asking for an extra
+  hypothesis) was wrong. The sub-face of the vertices with positive weight lies in the hyperplane.
+- [x] **E2 `image_proj_injOn`**: `s ↦ s.image (proj k)` is injective on sets inside `{x k = 0}`.
 
 ### F. Counting (`Mathlibb/Sperner.lean`), dimension `m+1`, colours `Fin (m+2)`
 
 A *door* is a face `t` with `t.card = m+1` and `IsAlmostPanchromatic c t 0`.
 
-- [ ] **F1 `zero_simplex_singleton`**: true as stated (`stdSimplex ℝ (Fin 1)` is one point).
-- [ ] **F2 `non_panchromatic_has_two_almost_facets`**: the open case (`w = u ∨ w = v`): otherwise
-  `u, v ∈ s.erase w` share a colour, so `c` hits at most `m` colours there, not `m+1`.
-- [ ] **F3 `card_of_panchromatic`**: a panchromatic face has `m+2` vertices (`≥` by surjectivity,
-  `≤` by A3), so the set in the theorem is the set of panchromatic top simplices.
-- [ ] **F4 `doors_of_top`**: for a top simplex `s`, the number of doors `t ⊆ s` is `1` if `s` is
-  panchromatic and `0` or `2` otherwise (from the two facet lemmas; a door inside a face is a face).
-- [ ] **F5 `boundary_door_iff`**: a door `t` with `OnGeometricBoundary t` lies on `x 0 = 0`
-  (on `x k = 0`, `k ≠ 0`, colour `k` is forbidden by the Sperner condition but a door has it);
-  conversely a face on `x 0 = 0` with all colours `≠ 0` present is a door (card by A5).
-- [ ] **F6 `boundary_panchromatic_iff`**: with `c' y := pred (c (Fin.cons 0 y))` (an explicit
-  colouring, no choice; replaces the `c'` of the old proof), for a face `t` on `x 0 = 0`:
-  `IsPanchromatic c' (t.image (proj 0)) ↔ IsAlmostPanchromatic c t 0`; and `c'` is a Sperner
-  colouring of `K.boundary 0`.
-- [ ] **F7 `handshaking_parity`** restated for the real `c'` (the old one took an arbitrary `c'`
-  and was false): `Odd #{boundary doors}` ⟹ `Odd #{panchromatic faces}`. Double count pairs
-  (top simplex `s`, door `t ⊆ s`) with
-  `Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow`; left side is
-  `≡ #panchromatic` (F3, F4), right side `≡ #boundary doors` (D3, D4).
-- [ ] **F8 `Triangulation.sperner`**: induction on `m`; base F1; step: `T.boundary 0` is a
-  triangulation (E1, `boundary_finite`), `c'` is Sperner on it (F6), its panchromatic faces
-  biject with the boundary doors (E2, F5, F6), then F7.
-
-### Order
-
-E1, F1, F2 (independent, easy) → A1–A5 → D2 → B1–B3 → C1 → D1 → D3, D4 → F3–F8.
+- [x] **F1 `zero_simplex_singleton`**: true as stated.
+- [x] **F2+F4 `card_doors_mod_two`** (new, for any finite set and colouring; replaces
+  `panchromatic_has_unique_almost_facet` and `non_panchromatic_has_two_almost_facets`, whose old
+  proofs did not compile): a simplex with `M+1` vertices has `1` door if panchromatic, `0` or `2`
+  otherwise. Core: `not_isAlmostPanchromatic_erase` (`M` points cannot carry the `M` nonzero
+  colours on a proper subset).
+- [x] **F3 `card_of_isPanchromatic`**: a panchromatic face is a top simplex.
+- [x] **F5 `door_onBoundary_iff`**: boundary doors are exactly the faces on `x 0 = 0` carrying all
+  nonzero colours.
+- [x] **F6 `boundaryColoring`**, `succ_boundaryColoring`, `isSpernerColoring_boundary`,
+  `isPanchromatic_boundary_iff`: `c' y := pred (c (Fin.cons 0 y))`, explicit, no choice.
+- [x] **F7 `sperner_step`** (replaces `handshaking_parity`, which took an arbitrary `c'` and was
+  false as stated): odd number of panchromatic faces of the boundary for `boundaryColoring c` ⟹
+  odd number of panchromatic faces. `Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow`
+  plus `sum_mod_two_eq_card_filter`.
+- [x] **F8 `Triangulation.sperner`**: induction on `m`; F1; F7 with E1.
 
 ## Contract changes
 
-None. `tools/Statement.lean` has not been touched.
+None. `tools/Statement.lean`, `tools/check_complete.py`, `lean-toolchain`, `lake-manifest.json`
+are byte-identical to the starting commit.
 
 ## Obstructions
 
-None found. Every lemma in the plan is true from the three fields (checked on paper above).
+None. Every auxiliary statement that was false or unusable was replaced by a true one the main
+proof uses (`same_side_eq`, `handshaking_parity` → `sperner_step`); the main theorem, the structure
+and the two definitions are unchanged.
 
-## What the machine does (round 1 notes)
+## What was learned (round 1)
 
-- `lakefile.toml` listed only three modules in `globs`, so `Mathlibb.Triangulation` was never
-  built and `lake build Mathlibb.Sperner` failed before type-checking anything. Now
-  `globs = ["Mathlibb.*"]`.
-- `Mathlibb/Triangulation.lean` imported `Mathlib.LinearAlgebra.AffineSpace.AffineSubspace`, which
-  does not exist at the pinned Mathlib (it is a directory now). The files `Triangulation`,
-  `Adjacency`, `Sperner` had therefore never been type-checked against this pin.
-- The first `lake build` that asked for `Mathlib.Topology.Algebra.Affine` compiled that one
-  Mathlib module from source (77 s), although the pin had not moved (`lake-manifest.json` rev
-  `c752ef9` = the checkout's HEAD, clean tree, 7516 sources and 7516 `.olean`s). One module, once;
-  watched for more.
-- Fast loop: `lake env lean Mathlibb/<File>.lean` type-checks one file without Lake's dependency
-  pass; `lake build Mathlibb.<Module>` is needed only to produce the `.olean` the next file imports.
+- **Three of the four modules had never been type-checked against the pinned Mathlib.**
+  `lakefile.toml` listed `Adjacency`, `Boundary`, `Sperner` but not `Triangulation`, and
+  `Triangulation.lean` imported `Mathlib.LinearAlgebra.AffineSpace.AffineSubspace`, which is a
+  directory at this pin. So "3 + 5 `sorry`s" was a count of text, not of a build: the old proofs in
+  `Sperner.lean` had a dozen errors on top. `globs = ["Mathlibb.*"]` now builds every module.
+- **`Mathlibb/Adjacency.lean` is deleted**: an unused re-export layer (duplicate definitions, two
+  lemmas nothing used) that could not have compiled (it imported the broken `Triangulation`).
+- **One Mathlib module was compiled from source once.** The first `lake build` that asked for
+  `Mathlib.Topology.Algebra.Affine` rebuilt that single module (77 s), although the pin had not
+  moved (`lake-manifest.json` rev `c752ef9` = the checkout's HEAD, clean tree, 7516 sources and
+  7516 `.olean`s before and after). The rule for this effort says to stop when Mathlib compiles
+  from source because the pin moved; the pin was verified unmoved, it was one module, and no later
+  build compiled anything else from Mathlib, so the round went on. Not investigated: why that one
+  module's cache entry was rejected.
+- **Fast loop**: `lake env lean Mathlibb/<File>.lean` (20–60 s, no `.olean`), then
+  `lake build Mathlibb.<Module>` once the file is clean.
+- **Mathlib names that were needed** (at this pin): `Finset.mem_convexHull'` (weights without
+  `centerMass`), `affineIndependent_iff`, `LinearIndependent.span_eq_top_of_card_eq_finrank'`,
+  `LinearIndependent.fintype_card_le_finrank`, `Submodule.mem_span_finset`,
+  `Submodule.exists_le_ker_of_lt_top` (in `Mathlib.LinearAlgebra.Basis.VectorSpace`),
+  `finrank_span_finset_le_card`, `LinearMap.pi_apply_eq_sum_univ`,
+  `Set.Finite.isClosed_biUnion`, `Set.Finite.isClosed_convexHull`
+  (`Mathlib.Analysis.Convex.Topology`), `Ioc_mem_nhdsGT`, `Finset.card_le_card_of_surjOn`,
+  `Finset.sum_card_bipartiteAbove_eq_sum_card_bipartiteBelow` (takes the relation explicitly),
+  `Set.ncard_image_of_injOn`, `Set.ncard_eq_two`, `stdSimplex_unique`,
+  `Finset.card_insert_of_notMem` / `Finset.notMem_erase` (the `notMem` spelling).
+- **Prior art looked at**: Mathlib's `SimplicialComplex/Basic.lean` at the pin (read in full; it
+  has no purity or facet-counting lemma). A GitHub repository search for Lean Sperner projects
+  returned only this repository and unrelated ones (Sperner's *theorem* on antichains, EFX);
+  the Lean 3 `sperner-again` branch was not read.
+- **Shell trap on this machine**: a long `bash` here-document containing Lean text failed to parse
+  twice ("unexpected EOF"); writing the script to a file first works.
+
+## Possible clean-up (none of it is needed for `COMPLETE`)
+
+- The root-level `Adjacency.lean`, `Adjacency_v2.lean`, `Boundary.lean`, `Sperner.lean` and the
+  three `*.py` helper scripts are pre-refactor scratch, not built, and still contain `sorry`.
+  Deleting them is the owner's call (`CLAUDE.md`).
+- `Triangulation.topSimplices` is defined and unused.
+- `Mathlibb` is a private namespace name; an upstream contribution would move
+  `Triangulation.lean`'s geometry next to `Mathlib/Analysis/Convex/SimplicialComplex/Basic.lean`.
 
 ## Lessons kept from earlier rounds
 

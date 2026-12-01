@@ -9,29 +9,32 @@ Subject to the machine-wide **System Engineer Protocol**
 
 ## ⏯ RESUME HERE
 
-**Read `NEXT.md` first** — it is the live source of truth for this project and it is unusually
-good: it records not just what is open but *where a previous diagnosis was wrong*.
+**The proof is complete** (2026-12-02, branch `claude/s139-ispat`, commit `8206e0e`):
+`python tools/check_complete.py` prints `COMPLETE`. `Geometry.Triangulation.sperner` depends only
+on `propext`, `Classical.choice`, `Quot.sound`; there is no `sorry` and no `axiom` in `Mathlibb/`;
+`tools/Statement.lean` was not touched. The branch is local: not pushed, not merged.
 
-State as measured 2026-08-08 (`grep -c sorry`, not from prose):
+**Read `NEXT.md` first** — it is the live source of truth: the measured state, the proof plan
+with every lemma ticked, and what was learned.
 
-| file | `sorry` | note |
+State as measured 2026-12-02 (after a full `lake build`, not from prose):
+
+| file | `sorry` | content |
 |---|---|---|
-| `Mathlibb/Adjacency.lean` | 0 | closed |
-| `Mathlibb/Boundary.lean` | **1** | `space_boundary` — **real research math**, never API drift |
-| `Mathlibb/Sperner.lean` | **3** | the main theorem `strong_sperner` |
-| `Mathlibb/Triangulation.lean` | **5** | |
+| `Mathlibb/Triangulation.lean` | 0 | the structure; a facet lies in one top simplex on the boundary, in two inside |
+| `Mathlibb/Boundary.lean` | 0 | the boundary complex and `space_boundary` |
+| `Mathlibb/Sperner.lean` | 0 | door counting and `Triangulation.sperner` |
 
-**All five "API drift" `sorry`s in `Boundary.lean` are closed** (`d547b2d`). The last commit
-(`7e48493`) notes that `space_boundary` may need a triangulation hypothesis — that is the open
-mathematical question, not a mechanical one.
+`Mathlibb/Adjacency.lean` was deleted (an unused re-export layer that had never compiled against
+the pinned Mathlib).
 
 **Toolchain is pinned:** `leanprover/lean4:v4.27.0-rc1` (`lean-toolchain`). Do not bump it
 casually — see the gotcha below.
 
 ## Layout, and a trap in it
 
-The real library is **`Mathlibb/`** (`Triangulation`, `Boundary`, `Adjacency`, `Sperner`), rooted
-at `Mathlibb.lean` and built by `lakefile.toml`.
+The real library is **`Mathlibb/`** (`Triangulation`, `Boundary`, `Sperner`), rooted
+at `Mathlibb.lean` and built by `lakefile.toml` (`globs = ["Mathlibb.*"]`).
 
 ⚠️ **There are ALSO root-level copies** — `Boundary.lean`, `Adjacency.lean`, `Sperner.lean`,
 plus `Adjacency_v2.lean` (7 `sorry`s) and helper scripts (`add_axioms.py`, `fix_adjacency.py`,
@@ -42,10 +45,10 @@ and seeing the build stay unchanged is the expected failure here — **work in `
 ## Build
 
 ```bash
-lake build Mathlibb.Boundary
+lake env lean Mathlibb/Sperner.lean   # type-check one file, fast, writes no .olean
+lake build Mathlibb.Sperner           # needed before a file that imports it is checked
+python tools/check_complete.py        # the definition of done (run after `lake build`)
 ```
-
-Build a single module while iterating; the full build is slower and the errors are noisier.
 
 ## Gotchas
 
@@ -59,7 +62,10 @@ Build a single module while iterating; the full build is slower and the errors a
   `Boundary.lean` sorries as "mechanical API drift"; 4 of 5 needed substantive rewrites. Trust
   the file's *current* section, and if you re-diagnose something, correct the file rather than
   reasoning around it.
-- **`space_boundary` is not drift.** Do not attack it as a signature problem.
+- **A file that never compiled looks like a file with a few `sorry`s.** Before 2026-12-02
+  `lakefile.toml` listed three modules and `Triangulation.lean` imported a Mathlib module that no
+  longer exists, so `Triangulation`, `Adjacency` and `Sperner` had never been type-checked against
+  the pin; the old proofs in `Sperner.lean` had a dozen errors. Count `sorry`s only after a build.
 
 ## Project facts
 
