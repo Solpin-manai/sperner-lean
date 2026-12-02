@@ -6,7 +6,6 @@ Authors: Sol Manai
 
 import Mathlibb.Triangulation
 import Mathlibb.Boundary
-import Mathlibb.Adjacency
 import Mathlibb.Sperner
 
 /-!
@@ -19,12 +18,11 @@ combinatorial topology with applications to fixed-point theorems and fair divisi
 
 * `Mathlibb.Triangulation`: Defines triangulations of the standard simplex with key properties
 * `Mathlibb.Boundary`: Defines the boundary of a simplicial complex on coordinate hyperplanes
-* `Mathlibb.Adjacency`: Helper lemmas for adjacency properties of simplicial complexes
 * `Mathlibb.Sperner`: Proves the strong form of Sperner's lemma
 
 ## Main Results
 
-* `Geometry.strong_sperner`: A Sperner-colored triangulation of the standard simplex
+* `Geometry.Triangulation.sperner`: A Sperner-colored triangulation of the standard simplex
   contains an odd number of panchromatic (rainbow) simplices.
 
 ## References

@@ -1,0 +1,33 @@
+name: Lean
+
+# Runs once a pull request is marked ready (a draft spends no minutes), and on main.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+
+concurrency:
+  group: lean-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  complete:
+    name: complete
+    if: github.event_name == 'push' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    # Mathlib is pinned to a January 2026 revision whose prebuilt files are no longer on Mathlib's
+    # cache server (run 46768606056: 7869 attempted, 0 downloaded), so the first run compiles the
+    # part of Mathlib this proof imports from source (about 1,800 modules). lean-action then keeps
+    # the result in GitHub's cache and later runs take minutes.
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: "Mathlibb"
+          use-mathlib-cache: false
+      # Fails while any step of Sperner's lemma is still `sorry`: a green run is the claim
+      # "the lemma is proved", checked by Lean itself.
+      - name: The proof is complete
+        run: python3 tools/check_complete.py

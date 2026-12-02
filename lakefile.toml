@@ -9,4 +9,4 @@ rev = "master"
 
 [[lean_lib]]
 name = "Mathlibb"
-globs = ["Mathlibb.Adjacency", "Mathlibb.Boundary", "Mathlibb.Sperner"]
+globs = ["Mathlibb.*"]
