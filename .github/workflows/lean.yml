@@ -21,13 +21,28 @@ jobs:
     # part of Mathlib this proof imports from source (about 1,800 modules). lean-action then keeps
     # the result in GitHub's cache and later runs take minutes.
     timeout-minutes: 150
+    # A pull request that changes only prose (*.md, LICENSE) leaves Lean's input as main's, already
+    # proved green there, so it is not built again: PR #2 (README only) compiled 1498 Mathlib
+    # modules for 45 minutes because main's cache was still being written (run 46785351895).
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Does the change touch Lean's input?
+        id: input
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then echo "lean=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD)
+          echo "$changed"
+          if echo "$changed" | grep -qvE '(\.md$|^LICENSE$)'; then echo "lean=true" >> "$GITHUB_OUTPUT"
+          else echo "lean=false" >> "$GITHUB_OUTPUT"; echo "Prose only: main's green result stands."; fi
       - uses: leanprover/lean-action@v1
+        if: steps.input.outputs.lean == 'true'
         with:
           build-args: "Mathlibb"
           use-mathlib-cache: false
       # Fails while any step of Sperner's lemma is still `sorry`: a green run is the claim
       # "the lemma is proved", checked by Lean itself.
       - name: The proof is complete
+        if: steps.input.outputs.lean == 'true'
         run: python3 tools/check_complete.py
