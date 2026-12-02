@@ -4,6 +4,10 @@ A Lean 4 / Mathlib formalization of Sperner's lemma, a fundamental result in com
 
 **Status:** complete. `Geometry.Triangulation.sperner` is proved with no `sorry` and no added axiom; `python tools/check_complete.py` prints `COMPLETE` (it type-checks the statement in `tools/Statement.lean`, asks Lean for the axioms under the theorem, and scans `Mathlibb/` for `sorry` and `axiom`).
 
+## How this proof was produced
+
+The statement, the definitions and the base case come from Yaël Dillies and Bhavik Mehta's Lean 3 work and its Lean 4 statement in `YaelDillies/MiscYD` (their inductive step was left open; see mathlib4 issue #25231). Earlier attempts in this repository (2025-11 to 2026-05) did not finish it. The proof of the inductive step and of the geometry it needs (`Mathlibb/Triangulation.lean`, most of `Mathlibb/Sperner.lean`, `space_boundary` in `Mathlibb/Boundary.lean`) was written on 2026-12-02 by an AI model (Anthropic's Claude) working unattended, at the direction of the repository owner. No human has yet read the proof line by line. What stands behind the claim is Lean's kernel: `tools/check_complete.py` and the `complete` check on GitHub confirm that `Geometry.Triangulation.sperner`, as restated in `tools/Statement.lean`, depends on no `sorry` and on no axiom beyond `propext`, `Classical.choice` and `Quot.sound`. The route of the proof is described in `NEXT.md`.
+
 ## Project Structure
 
 ```
